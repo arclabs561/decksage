@@ -10,7 +10,7 @@ require (
 	github.com/dgraph-io/badger/v3 v3.2103.5
 	github.com/dgraph-io/dgo/v210 v210.0.0-20230328113526-b66f8ae53a2d
 	github.com/felixge/fgprof v0.9.5
-	github.com/klauspost/compress v1.18.4
+	github.com/klauspost/compress v1.20.2
 	github.com/meilisearch/meilisearch-go v0.23.1
 	github.com/samber/lo v1.52.0
 	github.com/samber/mo v1.16.0
