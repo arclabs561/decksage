@@ -300,8 +300,12 @@ function uses(g: Game, player: Player): Use[] {
 
 function responses(g: Game, player: Player): Use[] {
   const top = g.all("chain").at(-1);
-  const least = top === undefined ? 2 : Math.max(2, g.thing(top)!.state.item!.speed);
-  return uses(g, player).filter((u) => u.speed >= least && usable(g, player, u));
+  const item = top === undefined ? undefined : g.thing(top)!.state.item!;
+  const least = Math.max(2, item?.speed ?? 2);
+  const silenced = ({ id, card }: Use): boolean =>
+    !!item?.effect.silences?.(
+      { g, self: item.source, you: g.thing(top!)!.controller }, { id, player, card });
+  return uses(g, player).filter((u) => u.speed >= least && !silenced(u) && usable(g, player, u));
 }
 
 function* activate(g: Game, player: Player, use: Use): Play<boolean> {

@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawn } from "../ygo/cards/drawn.ts";
-import { monster as anyMonster, once } from "../ygo/effects.ts";
+import { discardThis, monster as anyMonster, once } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import type { Facts, State } from "../ygo/types.ts";
 import type { Start } from "./ygo-table.ts";
 import { LIBRARY, Table, monster, randomGame, set, spell, trap } from "./ygo-table.ts";
 
 const FACTS: readonly Facts[] = [
+  spell("Reverse Breaker", "Equip"),
   trap("Xyz Bento"),
   spell("Myutant Blast", "Equip"),
   monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
@@ -23,6 +24,7 @@ const CARDS = new Map<string, Entry>([
     facts: trap("Damage Step Pointer"),
     program: once({ during: ["damage"], targets: [anyMonster()], *run() {} }),
   }],
+  plain(monster("Some Utopia", 4, 2500, 2000)),
   plain(monster("Some Xyz", 4, 2000, 1500, "Xyz")),
   plain(monster("Myutant Dark", 8, 2000, 2000)),
   plain(monster("Myutant Dark Too", 8, 2100, 2000)),
@@ -109,6 +111,27 @@ test("Reaper on the Nightmare targeted during the damage step still does its dam
   const t = table({ monster: ["Reaper on the Nightmare"], spell: [set("Damage Step Pointer")] })
     .turns(1, "battle", "Reaper on the Nightmare -> player", "activate:Damage Step Pointer");
   assert.deepEqual([t.life, t.names("monster", 0)], [[8000, 7200], []]);
+});
+
+test("Reverse Breaker destroys a trap that cannot be used in answer", () => {
+  const me = { monster: ["Some Utopia"], hand: ["Reverse Breaker"] };
+  const foe = { monster: ["Small"], spell: [set("Mystical Space Typhoon")] };
+  const play = ["activate:Reverse Breaker", "battle", "Some Utopia -> Small"];
+  const t = table(me, foe).turns(1, ...play);
+  assert.deepEqual([t.names("spell", 1), t.names("spell", 0)], [[], ["Reverse Breaker"]]);
+  assert.throws(() => table(me, foe).turns(1, ...play, "1 activate:Mystical Space Typhoon"), /never came up/);
+  // Before the attack it can be used as usual.
+  const early = table(me, foe).turns(1, play[0]!, "1 activate:Mystical Space Typhoon");
+  assert.deepEqual(early.names("spell", 0), []);
+});
+
+test("Reverse Breaker leaves monsters free to answer", () => {
+  const program = [{ kind: "use", zones: ["hand"], effect: { speed: 2, cost: discardThis, *run() {} } }] as const;
+  const t = new Table({ monster: ["Some Utopia"], hand: ["Reverse Breaker"] },
+    { spell: [set("Solemn Judgment")], hand: ["Hand Helper"] },
+    [...CARDS, ["Hand Helper", { facts: monster("Hand Helper", 1, 0, 0, "Effect"), program }]])
+    .turns(1, "activate:Reverse Breaker", "battle", "Some Utopia -> player", "1 activate:Hand Helper");
+  assert.deepEqual(t.names("spell", 1), []);
 });
 
 test("random duels with the drawn cards end", () => {

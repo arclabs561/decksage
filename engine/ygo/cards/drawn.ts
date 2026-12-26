@@ -2,9 +2,10 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, changePosition, choose, destroyedIfTargeted,
-  discardAtRandom, equipOnly, forbid, grave, isMonster, justNow, linked,
-  monster, named, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned, summon,
+  attach, banish, banishThis, changePosition, choose, destroy, destroyedIfTargeted,
+  discardAtRandom, equipOnly, faceUp, forbid, grave, isMonster, justNow, linked,
+  monster, named, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  spellOrTrap, summon,
   target, whose, yours,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
@@ -83,4 +84,13 @@ export const drawn = {
         s.g.table.battle?.target === null,
       { run: (c) => discardAtRandom(c, other(c.you)) }),
   ],
+
+  "Reverse Breaker": equipOnly(
+    monster((s, f, id) => faceUp(s, id) && named(f, "Utopia")),
+    on("attack", (s, e) => e.id === linked(s), {
+      targets: [spellOrTrap((s, _, id) => !yours(s, id))],
+      silences: (s, answer) => answer.card && answer.player !== s.you,
+      run: (c) => destroy(c, target(c)),
+    }),
+  ),
 } satisfies Record<string, Program>;

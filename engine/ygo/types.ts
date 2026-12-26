@@ -189,6 +189,8 @@ export interface Effect {
   readonly if?: (s: Scope) => boolean;
   readonly cost?: { can(s: Scope): boolean; pay(s: Scope): Play };
   readonly targets?: readonly Target[];
+  /** What cannot be activated in response to this. */
+  readonly silences?: (s: Scope, answer: { id: Id; player: Player; card: boolean }) => boolean;
   /** Once a turn for this card, or for every card with its name. */
   readonly once?: "card" | "name";
   readonly run: (c: Act) => Play;
