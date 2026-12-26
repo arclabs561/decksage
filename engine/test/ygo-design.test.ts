@@ -216,6 +216,14 @@ test("Mystical Space Typhoon in answer to a continuous trap stops it", () => {
   assert.deepEqual([t.names("monster", 0), t.names("grave", 0)], [[], ["Middle", "Call of the Haunted"]]);
 });
 
+test("Mystical Space Typhoon in answer to Swords does not stop it turning monsters up", () => {
+  const t = new Table({ hand: ["Swords of Revealing Light"] },
+    { monster: [set("Middle")], spell: [set("Mystical Space Typhoon")] })
+    .turns(1, "activate:Swords of Revealing Light", "1 activate:Mystical Space Typhoon");
+  assert.deepEqual([t.names("spell", 0), t.g.face(t.g.all("monster")[0]!).name], [[], "Middle"]);
+  assert.ok(t.g.allows({ type: "attack", id: t.find("Middle", "monster"), target: null }));
+});
+
 // The whole thing ------------------------------------------------------------
 
 test("no option or view names the other player's hidden cards", () => {

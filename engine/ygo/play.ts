@@ -13,6 +13,7 @@ import { other } from "./types.ts";
 export class Over extends Error {}
 
 const LARGEST_HAND = 6;
+const LASTING = ["Continuous", "Equip", "Field"];
 
 export const pick = function* (
   player: Player, kind: string, options: readonly Option[], least = 1, most = 1,
@@ -238,10 +239,9 @@ function* resolveChain(g: Game): Play<Fired[]> {
 function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
   const self = item.source;
   const here = onField(g.thing(self)?.zone);
-  if (item.stays) {
-    if (!here) return false;
-    yield* g.do({ type: "live", id: self });
-  }
+  if (item.stays && here) yield* g.do({ type: "live", id: self });
+  // These do nothing once they are gone. Another spell that stays, like Swords, still does.
+  if (item.stays && !here && printed(g, self).kinds.some((k) => LASTING.includes(k))) return false;
   if (here && g.face(self).negated) return false;
   const s: Scope = { g, self, you };
   const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
