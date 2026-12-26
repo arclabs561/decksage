@@ -181,6 +181,12 @@ export interface Script {
   readonly run?: (c: Act) => Play;
 }
 
+/** Something an ability costs besides will and resting. */
+export interface Price {
+  can(c: Aim): boolean;
+  pay(c: Aim): Play<boolean>;
+}
+
 export type Own =
   | { readonly kind: "keyword"; readonly name: string }
   | { readonly kind: "chant"; readonly script: Script }
@@ -192,6 +198,7 @@ export type Own =
       readonly label: string;
       readonly will?: string;
       readonly rest?: boolean;
+      readonly price?: Price;
       readonly script: Script;
     };
 

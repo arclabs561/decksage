@@ -5,7 +5,7 @@
 import { card as option, controlled, yes } from "./play.ts";
 import { has, isJResonator, isJRuler, isResonator, totalCost } from "./rules.ts";
 import type {
-  Ability, Act, Aim, Event, EventOf, Face, Forbid, Id, Own, Play, Player, Program, Ref, Replace,
+  Ability, Act, Aim, Event, EventOf, Face, Forbid, Id, Own, Play, Player, Price, Program, Ref, Replace,
   Scope, Script, Static, Target, Trigger, Zone,
 } from "./types.ts";
 import { other, playerOf, playerRef } from "./types.ts";
@@ -51,6 +51,18 @@ export const remnant: readonly Ability[] = [
 export const judgment = (cost: string): Ability => ({ kind: "judgment", cost });
 export const awakening = (cost: string): Ability => ({ kind: "awakening", cost });
 export const will = (...colours: readonly string[]): Ability => ({ kind: "will", colours });
+
+type Activate = Extract<Own, { kind: "activate" }>;
+/** An ability its controller can play whenever they have priority [905]. */
+export const activate = (
+  label: string, cost: Pick<Activate, "will" | "rest" | "price">, script: Script,
+): Ability => ({ kind: "activate", label, ...cost, script });
+export const banishThis: Price = {
+  can: () => true,
+  pay: function* (c) {
+    return (yield* c.g.do({ type: "banish", id: c.self })).length > 0;
+  },
+};
 
 /** When the card enters the field [1140]. */
 export const enter = (
@@ -104,6 +116,7 @@ const on = (zone: Zone, is: (f: Face) => boolean, test: Test): Target => ({
 });
 export const resonator = (test: Test = () => true): Target => on("field", isResonator, test);
 export const jResonator = (test: Test = () => true): Target => on("field", isJResonator, test);
+export const inGraveyard = (test: Test): Target => on("graveyard", () => true, test);
 export const yours: Test = (c, _, id) => c.g.thing(id)!.controller === c.you;
 
 /** A script's first target, or nothing if it is no longer legal. */

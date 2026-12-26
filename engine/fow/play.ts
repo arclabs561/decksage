@@ -321,13 +321,16 @@ function available(g: Game, player: Player, main: boolean): Action[] {
       if (ability.rest && (thing.state.rested || !settled(g, id))) continue; // [905.3]
       const price = parseCost(ability.will ?? "");
       if (!payment(g, player, price, 0)) continue;
-      if (!targetable({ g, self: id, you: player, x: 0 }, ability.script)) continue;
+      const aim: Aim = { g, self: id, you: player, x: 0 };
+      if (ability.price && !ability.price.can(aim)) continue;
+      if (!targetable(aim, ability.script)) continue;
       actions.push({
         option: { kind: "activate", label: `${g.face(id).name}: ${ability.label}`, data: { id } },
         run: function* () {
-          const chosen = yield* choose({ g, self: id, you: player, x: 0 }, ability.script);
+          const chosen = yield* choose(aim, ability.script);
           if (!chosen || !(yield* pay(g, player, price, 0))) return false;
           if (ability.rest && !(yield* g.do({ type: "rest", id })).length) return false;
+          if (ability.price && !(yield* ability.price.pay(aim))) return false;
           const item: Item = {
             what: "ability", script: ability.script, source: id, x: 0, from: null,
             awakened: false, event: null, ...chosen,
