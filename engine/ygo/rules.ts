@@ -30,10 +30,8 @@ export const controlled = (g: Game, player: Player, zone: Zone): Id[] =>
 /** What a card is, even if it is face-down. */
 export const printed = (g: Game, id: Id): Face => g.rulebook.base({ ...g.known(id), state: {} });
 
-const NOTHING: Face = {
-  name: "", kinds: [], attribute: null, race: null, level: null, atk: null, def: null,
-  abilities: [],
-};
+const NO_MONSTER = { attribute: null, race: null, level: null, atk: null, def: null };
+const NOTHING: Face = { ...NO_MONSTER, name: "", kinds: [], abilities: [] };
 const HIDDEN: Face = { ...NOTHING, name: "face-down card" };
 
 /** Negation first, because a negated card's other effects never apply. */
@@ -54,13 +52,16 @@ export function rulebook(library: Library): Rulebook {
   const book: Rulebook = {
     layers: LAYERS,
     always: [],
-    base: (thing) =>
-      !thing.card ? NOTHING : thing.state.down ? HIDDEN : faceOf(thing.card),
+    base: ({ card, state: { down, as } }) => {
+      if (!card) return NOTHING;
+      if (down) return HIDDEN;
+      return as ? { ...faceOf(card), ...NO_MONSTER, kinds: as } : faceOf(card);
+    },
     reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain" && zone !== "material",
     works: (thing, ability) => {
       const zones = "zones" in ability ? ability.zones : undefined;
       if (zones) return zones.includes(thing.zone);
-      return thing.zone === "monster" || (thing.zone === "spell" && thing.state.live === true);
+      return thing.zone === "monster" || (thing.zone === "spell" && thing.state.live === true && !thing.state.as);
     },
 
     impossible: (g, e) => {

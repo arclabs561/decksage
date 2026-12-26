@@ -53,6 +53,8 @@ export interface State {
   readonly turned?: number;
   /** What it attacked, on the last turn it did. `null` is the other player. */
   readonly attacked?: { readonly turn: number; readonly targets: readonly (Id | null)[] };
+  /** What a monster counts as while it is in the spell and trap zone. */
+  readonly as?: readonly string[];
   /** How it came to the monster zone, and from where. */
   readonly came?: { readonly how: How | undefined; readonly from: Zone };
   /** Who has it when nobody claims it. */
@@ -223,7 +225,7 @@ export type Own =
   /** An effect its controller chooses to use. */
   | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
   /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */
-  | { readonly kind: "equip"; readonly to?: Target }
+  | { readonly kind: "equip"; readonly to?: Target; readonly zones?: readonly string[] }
   /** Can attack the other player past their monsters. */
   | { readonly kind: "direct" }
   /** Can attack each of the other player's monsters once. */

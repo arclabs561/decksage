@@ -23,4 +23,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Phantasm Spiral Assault": "73fcaf42da08d239",
   "Brotherhood of the Fire Fist - Ram": "73dfb7d14d5267be",
   "The Man with the Mark": "369b8e29fc8fac0f",
+  "Sari of the Silverwing Axe": "ef8e2883190620ec",
 };

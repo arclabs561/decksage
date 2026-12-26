@@ -1,7 +1,8 @@
 // Ten more cards drawn at random, in the order they were drawn.
 
 import {
-  byEffect, faceUp, field, forbid, inDeck, isMonster, named, search, summoned, yours,
+  byEffect, equipThis, faceUp, field, forbid, inDeck, isMonster, monster, named, search, spellRoom,
+  summoned, target, whileEquipped, yours,
 } from "../effects.ts";
 import type { Face, Program, Scope } from "../effects.ts";
 
@@ -23,5 +24,20 @@ export const drawn2 = {
     forbid("destroy", (s, e) => (e.battle || byEffect(s, e)) && hasTemple(s) &&
       (e.id === s.self || (yours(s, e.id) && isMonster(s.g.face(e.id)) && named(s.g.face(e.id), "Apophis")))),
     forbid("destroy", (s, e) => byEffect(s, e) && yours(s, e.id) && isTemple(s.g.face(e.id))),
+  ],
+
+  "Sari of the Silverwing Axe": [
+    {
+      kind: "use",
+      zones: ["hand", "monster"],
+      effect: {
+        once: "name",
+        speed: 2,
+        if: spellRoom,
+        targets: [monster((s, _, id) => faceUp(s, id) && id !== s.self)],
+        run: (c) => equipThis(c, target(c)[0]),
+      },
+    },
+    ...whileEquipped((_, f) => ({ atk: (f.atk ?? 0) + 100, def: (f.def ?? 0) + 100 })),
   ],
 } satisfies Record<string, Program>;

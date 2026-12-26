@@ -155,8 +155,10 @@ function broken(g: Game): Event[] {
     fixes.push({ type: "move", id, to: "grave", how: "rule" });
   }
   for (const id of g.all("spell")) {
-    const { state: { linked, live }, controller: you } = g.thing(id)!;
-    const equip = g.face(id).abilities.find((a) => a.kind === "equip");
+    const thing = g.thing(id)!;
+    const { state: { linked, live }, controller: you } = thing;
+    const equip = g.face(id).abilities.find((a) => a.kind === "equip" && g.rulebook.works(thing, a)) as
+      Extract<Ability, { kind: "equip" }> | undefined;
     if (!live || !equip) continue;
     const on = linked === undefined ? undefined : g.thing(linked);
     const fits = on?.zone === "monster" && !on.state.down &&

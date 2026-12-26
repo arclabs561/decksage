@@ -44,3 +44,32 @@ test("The Man with the Mark keeps his player's temple from being destroyed, and 
     .turns(2, "1 activate:Mystical Space Typhoon");
   assert.deepEqual(theirs.names("spell", 1), []);
 });
+
+const SARI = "Sari of the Silverwing Axe";
+test("Sari goes onto a monster from the hand, and is an Equip Spell there", () => {
+  const t = table({ monster: ["Small"], hand: [SARI] }).turns(1, `activate:${SARI}`);
+  const small = t.g.face(t.find("Small", "monster"));
+  const sari = t.g.face(t.find(SARI, "spell"));
+  assert.deepEqual([small.atk, small.def], [1100, 1100]);
+  assert.deepEqual([sari.kinds, sari.atk, sari.level], [["Spell", "Equip"], null, null]);
+});
+
+test("Sari can go onto a monster from the field, on either player's turn, and not onto herself", () => {
+  const t = table({ monster: ["Small", SARI] }, { monster: ["Middle"] }).turns(2, `0 activate:${SARI}`, "Middle");
+  assert.deepEqual([t.names("monster", 0), t.names("spell", 0)], [["Small"], [SARI]]);
+  assert.equal(t.g.face(t.find("Middle", "monster")).atk, 1900);
+  assert.throws(() => table({ monster: [SARI] }).turns(1, `activate:${SARI}`), /never came up/);
+});
+
+test("Sari is destroyed when her monster goes, and is a monster again in the graveyard", () => {
+  const t = table({ monster: ["Small"], hand: [SARI, "Wipe"] }).turns(1, `activate:${SARI}`, "activate:Wipe");
+  assert.deepEqual([t.names("spell", 0), t.g.face(t.find(SARI, "grave")).atk], [[], 600]);
+});
+
+test("Sari is lost if her monster goes first, and needs a free place", () => {
+  const answer = table({ monster: ["Small"], hand: [SARI], spell: [set("Pointed Blow")] })
+    .turns(1, `activate:${SARI}`, "0 activate:Pointed Blow");
+  assert.deepEqual([answer.names("monster", 0), answer.names("spell", 0), answer.names("grave", 0).includes(SARI)], [[], [], true]);
+  const full = table({ monster: ["Small"], hand: [SARI], spell: Array(5).fill("Umi") });
+  assert.throws(() => full.turns(1, `activate:${SARI}`), /never came up/);
+});

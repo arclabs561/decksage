@@ -120,6 +120,12 @@ export const linked = (s: Scope): Id | undefined => s.g.known(s.self).state.link
 export const takesControl: Static =
   change("control", (s, _, id) => id === linked(s), (s) => ({ claimed: s.you }));
 
+/** What a monster has if it can be put on another as an Equip Spell, and changes it from there. */
+export const whileEquipped = (to: (s: Scope, face: Face) => Partial<Face>): readonly Ability[] => [
+  { kind: "equip", zones: ["spell"] },
+  { ...change("adjust", (s, _, id) => id === linked(s), to), zones: ["spell"] },
+];
+
 /** Destroys this card once an effect that targets it has resolved, or after damage if that is still to come. */
 export const destroyedIfTargeted: Trigger = then("fade",
   (s, e) => s.g.known(e.id).state.item!.targets.flat().includes(s.self),
@@ -371,6 +377,17 @@ export function* link(s: Scope, to: Id): Play {
   yield* s.g.do({ type: "link", id: s.self, to });
 }
 
+/** Whether there is a free place among your spells and traps. */
+export const spellRoom = (s: Scope): boolean => field(s, s.you, "spell").length < ROOM;
+
+/** Puts this monster on another as an Equip Spell. It is lost if either has gone, or there is no room. */
+export function* equipThis(s: Scope, to: Id | undefined): Play {
+  if (!s.g.thing(s.self)) return;
+  if (to === undefined || !spellRoom(s)) return void (yield* sendToGrave(s, [s.self]));
+  const state = { as: ["Spell", "Equip"], live: true, linked: to };
+  yield* s.g.do({ type: "move", id: s.self, to: "spell", as: s.you, state });
+}
+
 export const shuffleDeck = (s: Scope): Play<unknown> =>
   s.g.do({ type: "shuffle", zone: "deck", player: s.you });
 
@@ -393,7 +410,7 @@ export function* search(
 }
 
 const settable = (s: Scope, test: (face: Face) => boolean): Id[] =>
-  field(s, s.you, "spell").length >= ROOM ? [] : s.g.zone("deck", s.you).filter((id) => {
+  !spellRoom(s) ? [] : s.g.zone("deck", s.you).filter((id) => {
     const face = s.g.face(id);
     return !isMonster(face) && test(face);
   });
