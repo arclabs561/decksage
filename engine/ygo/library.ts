@@ -42,6 +42,10 @@ const plain = (row: Row): boolean => row.kinds.includes("Normal") && row.kinds.i
 /** Everything a card's text puts in quotes, which is how it names other cards. */
 const mentions = (text: string): string[] => [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 
+/** The groups a card says it always belongs to. Normal Monsters can say so as well. */
+const treatedAs = (text: string): string[] =>
+  mentions(/always treated as an? ((?:"[^"]+"(?:, and |, | and )?)+) card/.exec(text)?.[1] ?? "");
+
 /**
  * Every card, with its program if it can be played exactly. `review` names the
  * programs left out because the card's text has changed since, or is not there.
@@ -51,7 +55,7 @@ export function join(
 ): { library: Library; review: string[] } {
   const library = new Map<string, Entry>();
   for (const { text, ...printed } of rows) {
-    const facts = { ...printed, mentions: mentions(text) };
+    const facts = { ...printed, mentions: mentions(text), treatedAs: treatedAs(text) };
     const current = writtenFor[facts.name] === fingerprint(text) && !(facts.name in unfinished);
     const program = plain({ ...facts, text }) ? [] : current ? programs[facts.name] : undefined;
     library.set(facts.name, { facts, ...(program ? { program } : {}) });

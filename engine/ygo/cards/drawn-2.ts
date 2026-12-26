@@ -2,9 +2,9 @@
 
 import {
   beforeDamage, byEffect, called, canSummon, change, choose, equipThis, faceUp, field, forbid,
-  grave, inDeck, instead, isMonster, linkWith, may, monster, named, on, onceKey, outsideDamage,
-  printed, search, specialSummoned, spellRoom, summon, summoned, target, toHand, until,
-  whileEquipped, whose, yours,
+  grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, on, onceKey,
+  outsideDamage, pointedPlaces, printed, search, specialSummoned, spellRoom, summon, summoned,
+  target, theirDoing, toHand, until, whileEquipped, whose, yours,
 } from "../effects.ts";
 import type { Face, Id, Program, Scope } from "../effects.ts";
 
@@ -22,7 +22,10 @@ const harpies = (s: Scope, { ids, battle }: { ids: readonly Id[]; battle?: boole
 const spare = (s: Scope, ids: readonly Id[]): Id[] =>
   field(s, s.you, "spell").filter((id) => !ids.includes(id) && s.g.allows({ type: "destroy", id }));
 
+const isDark = (f: Face): boolean => f.attribute === "DARK";
+
 const isEarthWarrior = (f: Face): boolean => f.attribute === "EARTH" && f.race === "Warrior";
+const isWeakDark = (f: Face): boolean => isMonster(f) && isDark(f) && f.def !== null && f.def <= 1500;
 /** The Level 7 ones you could summon from your hand or graveyard. */
 const knights = (s: Scope): Id[] => [...s.g.zone("hand", s.you), ...grave(s, s.you)]
   .filter((id) => isEarthWarrior(s.g.face(id)) && s.g.face(id).level === 7 && canSummon(s, id));
@@ -108,5 +111,34 @@ export const drawn2 = {
           change("adjust", (_, __, m) => all.includes(m), (_, f) => ({ atk: (f.atk ?? 0) + 1000 })));
       },
     }),
+  ],
+
+  "Dharc the Dark Charmer, Gloomy": [
+    linkWith(2, undefined, (s, set) => set.some((id) => isDark(s.g.face(id)))),
+    {
+      kind: "use",
+      effect: {
+        once: "name",
+        if: (s) => pointedPlaces(s).length > 0,
+        targets: [inGrave((s, f, id) => isDark(f) && !yours(s, id) && canSummon(s, id))],
+        *run(c) {
+          const free = c.g.thing(c.self) ? pointedPlaces(c) : [];
+          if (!free.length) return;
+          for (const id of target(c)) yield* summon(c, id, undefined, c.you, "special", free);
+        },
+      },
+    },
+    on("move",
+      (s, e) => e.now === s.self && e.how === "destroy" && e.from === "monster" &&
+        s.g.known(e.id).state.came?.how === "link" &&
+        (e.battle === true || (theirDoing(s, e) && whose(s, e.id) === s.g.known(e.id).owner)),
+      {
+        once: "name",
+        if: (s) => inDeck(s, isWeakDark),
+        *run(c) {
+          yield* search(c, isWeakDark);
+        },
+      },
+      { optional: true, zones: ["grave", "banished"] }),
   ],
 } satisfies Record<string, Program>;

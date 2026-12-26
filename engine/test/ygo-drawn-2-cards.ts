@@ -24,6 +24,7 @@ const FACTS: readonly Facts[] = [
   monster("Sari of the Silverwing Axe", 3, 600, 200, "Effect"),
   { ...linked("Harpie Conductor", 1500, "Bottom-Left", "Bottom-Right"), attribute: "WIND" },
   knight(monster("Puppet Queen", 6, 1700, 1600, "Effect")),
+  linked("Dharc the Dark Charmer, Gloomy", 1600, "Bottom-Left", "Bottom-Right"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const lasting = (f: Facts): [string, Entry] => [f.name, { facts: f, program: stays({}) }];

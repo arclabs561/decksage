@@ -228,3 +228,44 @@ test("Puppet Queen's gift is only for the knights that are there", () => {
     "position:attack", "activate:Come Back", "Other Knight", "position:attack");
   assert.deepEqual(["Puppet King", "Other Knight"].map((n) => t.g.face(t.find(n, "monster")).atk), [3100, 2000]);
 });
+
+const DHARC = "Dharc the Dark Charmer, Gloomy";
+const linkedAt = (place: number, name: string): readonly [string, State] =>
+  [name, { place, came: { how: "link", from: "extra" } }];
+
+test("Dharc needs two monsters, of which one is dark", () => {
+  const link = (...monster: string[]) => table({ monster, extra: [DHARC] }).turns(1, `link:${DHARC}`, "place:monster 5");
+  assert.deepEqual(link("Harpie Chick", "Small").names("monster", 0), [DHARC]);
+  assert.throws(() => link("Harpie Chick", "Breeze"), /never came up/);
+  assert.throws(() => link("Pointer"), /never came up/);
+});
+
+test("Dharc takes a dark monster from the other graveyard to a zone he points to, once a turn", () => {
+  const foe = { grave: ["Small", "Harpie Chick", "Middle"] };
+  const use = `activate:${DHARC}`;
+  const t = table({ monster: [at(5, DHARC)] }, foe).turns(1, use, "card:Middle", "position:attack", "place:monster 2");
+  assert.deepEqual([placeOf(t, "Middle"), t.names("monster", 0).length], [2, 2]);
+  assert.throws(() => table({ monster: [at(5, DHARC)] }, foe)
+    .turns(1, use, "card:Middle", "position:attack", "place:monster 1"), /never came up/);
+  assert.throws(() => table({ monster: [at(5, DHARC)] }, foe).turns(1, use, use), /never came up/);
+  assert.throws(() => table({ monster: [at(5, DHARC)] }, { grave: ["Harpie Chick"] }).turns(1, use), /never came up/);
+  assert.throws(() => table({ monster: [at(5, DHARC)], grave: ["Small"] }).turns(1, use), /never came up/);
+  assert.throws(() => table({ monster: [at(5, DHARC), at(0, "Small"), at(2, "Small")] }, foe).turns(1, use), /never came up/);
+  assert.throws(() => table({ monster: [at(0, DHARC)] }, foe).turns(1, use), /never came up/);
+});
+
+test("Dharc adds a dark monster with little DEF when he is destroyed, if he was Link Summoned", () => {
+  const deck = ["Small", "Huge", "Harpie Chick", "Sangan"];
+  const lost = (dharc: string | readonly [string, State]) =>
+    table({ monster: [dharc], deck }, { monster: ["Huge"] }).turns(2, "1 battle", `Huge -> ${DHARC}`, `0 yes:use ${DHARC}`);
+  assert.deepEqual(lost(linkedAt(5, DHARC)).names("hand", 0).includes("Sangan"), true);
+  assert.throws(() => lost(at(5, DHARC)), /never came up/);
+  const blown = (me: object, foe: object, who: number) =>
+    table({ deck, ...me }, { deck, ...foe }).turns(1, `${who} activate:Pointed Blow`, `yes:use ${DHARC}`);
+  const trap = { spell: [set("Pointed Blow")] };
+  assert.ok(blown({ monster: [linkedAt(5, DHARC)] }, trap, 1));
+  assert.throws(() => blown({ monster: [linkedAt(5, DHARC)], ...trap }, {}, 0), /never came up/);
+  // His text wants him destroyed in his owner's zone, so not after he is stolen.
+  assert.throws(() => table({ monster: [linkedAt(5, DHARC)], deck }, { hand: ["Snatch Steal"], ...trap })
+    .turns(2, "1 activate:Snatch Steal", "1 pass", "1 activate:Pointed Blow", `0 yes:use ${DHARC}`), /never came up/);
+});

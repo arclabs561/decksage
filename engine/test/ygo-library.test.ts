@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { newGame } from "../ygo/game.ts";
 import type { Programs, Row } from "../ygo/library.ts";
 import { OURS, fingerprint, join } from "../ygo/library.ts";
+import { named } from "../ygo/effects.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Setup } from "../ygo/types.ts";
 import { monster, randomGame, spell } from "./ygo-table.ts";
@@ -53,4 +54,16 @@ test("our programs fit the real cards, and duels with them end", { skip: !path &
     const others = Array.from({ length: 60 - main.length }, (_, i) => plain[(seed * 97 + i * 31) % plain.length]!);
     assert.ok(randomGame(library, { main: [...main, ...others], extra }, seed).session.result);
   }
+});
+
+test("a card belongs to the groups that its text says it always does", () => {
+  const row = (name: string, text: string): Row => ({ ...monster(name, 4, 1000, 1000, "Normal"), text });
+  const { library } = join([
+    row("One", 'Old. (This card is always treated as an "Apple" card.)'),
+    row("Three", 'This card is always treated as a "Pear", "Plum", and "Fig" card. "Kiwi" is not in it.'),
+    row("None", 'This card\'s name is always treated as "Apple".'),
+  ]);
+  assert.deepEqual(["One", "Three", "None"].map((n) => library.get(n)!.facts.treatedAs),
+    [["Apple"], ["Pear", "Plum", "Fig"], []]);
+  assert.ok(named({ ...library.get("Three")!.facts, abilities: [] }, "Plum"));
 });

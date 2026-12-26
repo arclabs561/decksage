@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { isLink, places } from "./board.ts";
+import { isFree, isLink, places, pointsAt } from "./board.ts";
 import { card as option, makeable, pick, place, position, yes } from "./play.ts";
 import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
@@ -215,7 +215,8 @@ export const specialSummoned = (s: Scope, id: Id): boolean => {
   return how !== undefined && !["normal", "set", "flip"].includes(how);
 };
 /** Whether a card belongs to a group of cards that share a word in their names. */
-export const named = (face: Face, word: string): boolean => face.name.includes(word);
+export const named = (face: Face, word: string): boolean =>
+  [face.name, ...(face.treatedAs ?? [])].some((name) => name.includes(word));
 
 /** An effect's targets, without those that are no longer legal. */
 export const target = (c: Act, which = 0): readonly Id[] => c.targets[which] ?? [];
@@ -302,6 +303,9 @@ export const fighting = (s: Scope, a: Id, b: Id): boolean => {
 /** Whether a card can be Special Summoned, and there is room for it. */
 export const canSummon = (s: Scope, id: Id, pos: Position = "attack"): boolean =>
   s.g.allows({ type: "summon", id, how: "special", as: s.you, pos });
+/** Your free places that this monster points at. */
+export const pointedPlaces = (s: Scope): number[] =>
+  faceUp(s, s.self) ? pointsAt(s.g, s.self, s.you).filter((at) => isFree(s.g, s.you, "monster", at)) : [];
 /** Whether a monster's position can be changed. A Link Monster's never can. */
 export const canTurn = (s: Scope, id: Id): boolean => !isLink(s.g.face(id));
 /** Whether nothing in a battle's damage step is going on. */
@@ -395,12 +399,15 @@ export function* changePosition(s: Scope, ids: readonly Id[]): Play {
   }));
 }
 
-/** Summons by an effect, and returns what the monster is now. Its player picks a position if none is given. */
+/**
+ * Summons by an effect, and returns what the monster is now. Its player picks a
+ * position if none is given, and one of the places if some are.
+ */
 export function* summon(
-  s: Scope, id: Id, given?: Position, as = s.you, how: How = "special",
+  s: Scope, id: Id, given?: Position, as = s.you, how: How = "special", to?: readonly number[],
 ): Play<Id | undefined> {
   const pos = given ?? (isLink(printed(s.g, id)) ? "attack" : yield* position(as));
-  const where = yield* place(s.g, as, "monster", id);
+  const where = yield* place(s.g, as, "monster", id, to);
   const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where });
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }

@@ -26,4 +26,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Sari of the Silverwing Axe": "ef8e2883190620ec",
   "Harpie Conductor": "a99f4c3628e31127",
   "Puppet Queen": "7a88e2d7393c5929",
+  "Dharc the Dark Charmer, Gloomy": "ada1abb9c3998ef4",
 };

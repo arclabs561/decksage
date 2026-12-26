@@ -30,6 +30,8 @@ export interface Facts {
   readonly def: number | null;
   /** The ways a Link Monster points. It has as many links as arrows. */
   readonly arrows?: readonly string[];
+  /** Names it counts as having for cards that ask, besides its own. */
+  readonly treatedAs?: readonly string[];
   /** The names in its text, for cards that ask what another one mentions. */
   readonly mentions?: readonly string[];
 }

@@ -46,7 +46,7 @@ export function* position(player: Player): Play<Position> {
 
 /** Has a player pick one of these places for a card, if it matters to anything in this duel. */
 export function* place(
-  g: Game, player: Player, zone: "monster" | "spell", id: Id, free = places(g, player, zone, id),
+  g: Game, player: Player, zone: "monster" | "spell", id: Id, free: readonly number[] = places(g, player, zone, id),
 ): Play<{ place?: number }> {
   if (!free.length) return {};
   const options = free.map((n) => ({ kind: "place", label: `${zone} ${n}`, data: { place: n } }));
