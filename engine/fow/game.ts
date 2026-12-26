@@ -11,6 +11,8 @@ export interface Deck {
   readonly rulers: readonly string[];
   readonly main: readonly string[];
   readonly stones: readonly string[];
+  /** Cards that effects can bring in from outside the game. */
+  readonly outside?: readonly string[];
 }
 
 export interface Outcome {
@@ -30,7 +32,7 @@ export interface Match {
 
 /** Cards with rules text that nobody has written a program for. */
 export function missing(library: Library, decks: readonly Deck[]): string[] {
-  const names = new Set(decks.flatMap((d) => [...d.rulers, ...d.main, ...d.stones]));
+  const names = new Set(decks.flatMap((d) => [...d.rulers, ...d.main, ...d.stones, ...(d.outside ?? [])]));
   return [...names].filter((name) => !library.get(name)?.program).sort();
 }
 
@@ -76,7 +78,7 @@ function* mulligan(g: FowGame, player: Player): Play {
 export function observe(g: FowGame, player: Player): Record<string, unknown> {
   const show = (id: Id) => {
     const { abilities, cost, ...face } = g.face(id);
-    const { item, ...state } = g.thing(id)!.state;
+    const { item, made, ...state } = g.thing(id)!.state;
     const keywords = abilities.flatMap((a) => (a.kind === "keyword" ? [a.name] : []));
     return { id, ...face, keywords, ...state };
   };
@@ -90,11 +92,14 @@ export function observe(g: FowGame, player: Player): Record<string, unknown> {
     rulers: controlled(g, p, "ruler").map(show),
     graveyard: g.zone("graveyard", p).map(show),
     removed: g.zone("removed", p).map(show),
+    items: g.zone("items", p).map(show),
+    expelled: g.zone("outside", p).filter((id) => g.thing(id)!.state.expelled).map(show),
   });
   const { turn: turns, phase, active, battle } = g.table;
   return {
     turn: turns, phase, myTurn: active === player, battle,
     hand: g.zone("hand", player).map(show),
+    outside: g.zone("outside", player).map(show),
     me: side(player),
     opponent: side(other(player)),
     chase: g.all("chase").map((id) => {

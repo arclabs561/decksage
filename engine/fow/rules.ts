@@ -86,11 +86,12 @@ export function rulebook(library: Library): Rulebook {
     layers: LAYERS,
     always: [counters],
     base: (thing) => {
+      if (thing.state.made) return thing.state.made;
       if (!thing.card) return NOTHING;
       const face = faceOf(thing.card, thing.state.side ?? 0);
       return thing.state.token ? { ...face, cost: { colours: [], generic: 0, x: 0 } } : face;
     },
-    reached: (zone) => !["deck", "stone deck", "removed", "nowhere"].includes(zone),
+    reached: (zone) => !["deck", "stone deck", "removed", "nowhere", "outside"].includes(zone),
     works: (thing, ability) => {
       const zones = "zones" in ability ? ability.zones : undefined;
       return (zones ?? ["field", "stones"]).includes(thing.zone);
@@ -156,6 +157,7 @@ export function rulebook(library: Library): Rulebook {
             for (const name of deck.rulers) w.create(name, player, "ruler", { side: 0 });
             for (const name of deck.main) w.create(name, player, "deck", {});
             for (const name of deck.stones) w.create(name, player, "stone deck", {});
+            for (const name of deck.outside ?? []) w.create(name, player, "outside", {});
             if (e.shuffle) {
               w.shuffle("deck", player);
               w.shuffle("stone deck", player);
@@ -263,7 +265,7 @@ export function rulebook(library: Library): Rulebook {
       target: {},
       answer: {},
       token: {
-        commit: (w, e) => ({ ...e, now: w.create(e.card, e.player, "nowhere", e.state) }),
+        commit: (w, e) => ({ ...e, now: w.create(e.card, e.player, e.to ?? "nowhere", e.state) }),
       },
       chase: {
         commit: (w, e, g) => {

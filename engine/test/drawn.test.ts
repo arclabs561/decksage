@@ -233,3 +233,67 @@ test("Dark Charlotte is swift and safe from light only while ordered", () => {
   assert.deepEqual(bolt(false, "Light Bolt").names("field"), []);
   assert.deepEqual(bolt(true, "Fire Bolt").names("field"), []);
 });
+
+const BRAD = "Brad and Ki Lua";
+
+test("Brad and Ki Lua cost {G} less for a ruler with one of their names", () => {
+  const start = (ruler: string, stones: number) =>
+    new Table(CARDS, { hand: [BRAD], ruler, stones }).turns(1, `play:${BRAD}`);
+  assert.deepEqual(start("Brad Ruler", 2).names("field"), [BRAD]);
+  assert.throws(() => start("Brad Ruler", 1), /never came up/);
+  assert.throws(() => start("Plain Ruler", 2), /never came up/);
+});
+
+test("Brad and Ki Lua draw with a knowledge counter, once a turn", () => {
+  const start = () => new Table(CARDS, { field: [BRAD], stones: 4 });
+  const t = start().turns(1, `${BRAD}: knowledge`);
+  assert.deepEqual(t.g.thing(t.find("Plain Ruler", "ruler"))!.state.counters, { knowledge: 1 });
+  assert.equal(t.names("hand", 0).length, 1);
+  assert.throws(() => start().turns(1, `${BRAD}: knowledge`, `${BRAD}: knowledge`), /never came up/);
+});
+
+test("Brad and Ki Lua double for the turn and take an ice counter", () => {
+  const t = new Table(CARDS, { field: [BRAD], stones: 1 });
+  const id = t.find("Plain Ruler", "ruler");
+  t.do(t.g.do({ type: "counters", id, name: "ice", change: 2 }));
+  t.turns(1, `${BRAD}: double`, "battle", BRAD);
+  assert.equal(t.g.table.life[1], 3000);
+  assert.deepEqual(t.g.thing(id)!.state.counters, { ice: 1 });
+  assert.deepEqual(t.size(BRAD), [500, 500]);
+});
+
+test("Brad and Ki Lua bring in a ruler when they leave, and expel Moonchild", () => {
+  const start = (ruler: string, ...outside: string[]) => {
+    const t = new Table(CARDS, { field: [BRAD], hand: ["Small"], ruler, outside });
+    t.do(t.g.do({ type: "move", id: t.find(BRAD), to: "hand" }));
+    return t;
+  };
+  const t = start("Ki Lua Ruler", "Brad Ruler", "Plain Ruler").turns(1, "will coin", "play:Small");
+  assert.deepEqual(t.names("ruler", 0), ["Brad, Ruler"]);
+  assert.deepEqual(t.names("outside", 0), ["Plain Ruler", "Ki Lua, Ruler"]);
+  assert.deepEqual([t.names("field", 0), t.names("items")], [["Small"], []]);
+  const u = start("Ki Lua Ruler", "Brad Ruler").turns(1, "ice counters");
+  assert.deepEqual(u.g.thing(u.find("Brad, Ruler", "ruler"))!.state.counters, { ice: 2 });
+  for (const no of [start("Plain Ruler", "Brad Ruler"), start("Ki Lua Ruler", "Plain Ruler")]) {
+    assert.throws(() => no.turns(1, "will coin"), /never came up/);
+  }
+});
+
+test("a will coin is only spent when stones are not enough", () => {
+  const t = new Table(CARDS, { field: [BRAD], hand: ["Small", "Big"], ruler: "Brad Ruler", outside: ["Brad Ruler"], stones: 1 });
+  t.do(t.g.do({ type: "destroy", id: t.find(BRAD) }));
+  t.turns(1, "will coin", "play:Small");
+  assert.deepEqual(t.names("items"), ["Will Coin"]);
+});
+
+test("a ruler that is the last one is not expelled, and an expelled one stays out", () => {
+  const t = new Table(CARDS, { field: [BRAD], ruler: "Ki Lua Ruler", outside: ["Ki Lua Ruler"] });
+  t.do(t.g.do({ type: "destroy", id: t.find(BRAD) }));
+  t.turns(1, "will coin");
+  assert.equal(t.names("ruler", 0).length, 2);
+  const u = new Table(CARDS, { field: [BRAD, BRAD], ruler: "Ki Lua Ruler", outside: ["Brad Ruler"] });
+  u.do(u.g.do({ type: "destroy", id: u.find(BRAD) }));
+  u.turns(1, "will coin");
+  u.do(u.g.do({ type: "destroy", id: u.find(BRAD) }));
+  assert.throws(() => u.turns(1, "will coin"), /never came up/);
+});

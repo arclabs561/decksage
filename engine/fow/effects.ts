@@ -84,8 +84,9 @@ export const barrier = (against: (source: Face) => boolean): readonly Ability[] 
   },
 ];
 
-const limits = (g: Scope["g"], id: Id): number => g.known(id).state.counters?.["limit"] ?? 0;
-export const limitCounters = (c: At, id = c.self): number => limits(c.g, id);
+export const counters = (c: Pick<At, "g">, id: Id, name: string): number =>
+  c.g.known(id).state.counters?.[name] ?? 0;
+export const limitCounters = (c: At, id = c.self): number => counters(c, id, "limit");
 
 /** Enters with this many counters, or X, and loses one whenever it attacks or blocks [1118]. */
 export const limit = (count: number | "X"): readonly Ability[] => [
@@ -100,7 +101,7 @@ export const limit = (count: number | "X"): readonly Ability[] => [
   },
   {
     kind: "trigger",
-    when: (s, e) => (e.type === "attack" || e.type === "block") && e.id === s.self && limits(s.g, s.self) > 0,
+    when: (s, e) => (e.type === "attack" || e.type === "block") && e.id === s.self && counters(s, s.self, "limit") > 0,
     script: { run: (c) => addCounters(c, [c.self], "limit", -1) },
   },
 ];
@@ -114,6 +115,10 @@ export const cannotChase = (when: (s: Scope) => boolean = () => true): Ability =
 
 export const lifeForX = (each: number, most: number): Ability =>
   ({ kind: "life for X", each, most: most / each });
+
+/** Costs this much less will of one colour to play. */
+export const cheaper = (colour: string, by: (c: Aim) => number): Ability =>
+  ({ kind: "cheaper", colour, by });
 
 /** Text the card has only while something is so. */
 const textWhile = (when: (s: Scope) => boolean, abilities: readonly Ability[]): Static => ({
@@ -176,13 +181,15 @@ export const enterPaid = (colours: readonly string[], script: Script): Trigger =
 export const awakened = (script: Script): Trigger =>
   enter(script, (s) => s.g.thing(s.self)!.state.awakened === true);
 
-/** When the card is put into a graveyard from the field. */
-export const buried = (script: Script): Trigger => ({
+/** When the card leaves the field, wherever it goes. */
+export const leaves = (script: Script, to: (zone: Zone) => boolean = () => true): Trigger => ({
   kind: "trigger",
   script,
   when: (s, e) =>
-    e.type === "move" && e.id === s.self && e.to === "graveyard" && s.g.known(s.self).zone === "field",
+    e.type === "move" && e.id === s.self && to(e.to) && s.g.known(s.self).zone === "field",
 });
+/** When the card is put into a graveyard from the field. */
+export const buried = (script: Script): Trigger => leaves(script, (zone) => zone === "graveyard");
 
 export const attacks = (script: Script): Trigger => ({
   kind: "trigger",
@@ -273,9 +280,12 @@ export const field = (c: At, test: (face: Face, id: Id) => boolean): Id[] =>
 export const mine = (c: At, test: (face: Face, id: Id) => boolean): Id[] =>
   controlled(c.g, c.you).filter((id) => test(c.g.face(id), id));
 
+/** Your rulers that pass. A J-ruler is not a ruler. */
+export const rulers = (c: At, test: (face: Face) => boolean = () => true): Id[] =>
+  controlled(c.g, c.you, "ruler").filter((id) => test(c.g.face(id)));
 /** Your rulers, and your J-rulers. */
 export const jRulers = (c: At): Id[] =>
-  [...controlled(c.g, c.you, "ruler"), ...mine(c, isJRuler)];
+  [...rulers(c), ...mine(c, isJRuler)];
 
 /** Destroys them together, and returns the ones that were. */
 export function* destroy(c: At, ids: readonly Id[]): Play<Id[]> {
@@ -359,6 +369,32 @@ export function* shuffle(c: At): Play {
   yield* c.g.do({ type: "shuffle", zone: "deck", player: c.you });
 }
 
+/** Puts a ruler you own from outside the game into your ruler area, and says if it did. */
+export function* rulerFromOutside(c: At, test: (face: Face) => boolean): Play<boolean> {
+  const found = c.g.zone("outside", c.you).filter((id) => {
+    const face = c.g.face(id);
+    return face.types.includes("Ruler") && !c.g.thing(id)!.state.expelled && test(face);
+  });
+  const chosen = yield* choose(c, "ruler from outside", found);
+  return (yield* c.g.do(...chosen.map((id) => ({ type: "move", id, to: "ruler" }) as const))).length > 0;
+}
+
+/** Puts your cards outside the game face up, unless you would have no J/ruler left [1047]. */
+export function* expel(c: At, ids: readonly Id[]): Play {
+  const left = jRulers(c).some((id) => !ids.includes(id));
+  const go = left ? ids : ids.filter((id) => !jRulers(c).includes(id));
+  yield* c.g.do(...go.map((id) => ({ type: "move", id, to: "outside", state: { expelled: true } }) as const));
+}
+
+/** A token that can be banished for one will of any of these colours [1046]. */
+export function* gainWillCoin(c: At, ...colours: readonly string[]): Play {
+  const made: Face = {
+    name: "Will Coin", types: ["Will Coin"], races: [], attributes: [], cost: null, atk: null, def: null,
+    abilities: [will(...colours)],
+  };
+  yield* c.g.do({ type: "token", card: "", player: c.you, to: "items", state: { token: true, made } });
+}
+
 type Until = "turn" | "your next main phase";
 /** Has an effect go on for a while, whatever becomes of this card. */
 export function* lasting(c: At, until: Until, ability: Static | Replace | Forbid | Trigger): Play {
@@ -379,11 +415,29 @@ export function* untilEndOfTurn(
   });
 }
 
+/** Doubles what ATK and DEF are now, until end of turn. */
+export function* double(c: At): Play {
+  if (c.g.thing(c.self)?.zone !== "field") return;
+  const { atk, def } = c.g.face(c.self);
+  yield* untilEndOfTurn(c, [c.self], "adjust", (f) => ({
+    atk: f.atk === null ? null : f.atk + (atk ?? 0),
+    def: f.def === null ? null : f.def + (def ?? 0),
+  }));
+}
+
 export const gain = (...abilities: readonly Ability[]) => (face: Face): Partial<Face> => ({
   abilities: [...face.abilities, ...abilities],
 });
 
 export const may = (c: At, label: string): Play<boolean> => yes(c.you, label);
+
+/** Has you choose one of these as the effect resolves. */
+export function* chooseOne(c: At, ways: Readonly<Record<string, () => Play>>): Play {
+  const labels = Object.keys(ways);
+  const options = labels.map((label) => ({ kind: "mode", label, data: {} }));
+  const [at] = yield { player: c.you, kind: "mode", options, least: 1, most: 1 };
+  yield* ways[labels[at!]!]!();
+}
 
 /** Has a player pick some of these cards, and returns them in the order picked. */
 export function* choose(

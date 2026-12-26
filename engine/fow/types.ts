@@ -23,6 +23,10 @@ export type Zone =
   | "chase"
   | "graveyard"
   | "removed"
+  /** Will coins and the like [313]. */
+  | "items"
+  /** Cards you brought but did not put in your deck. Not a zone in the rules [322]. */
+  | "outside"
   /** Where a token is made, before it is put anywhere [1303.1]. */
   | "nowhere";
 
@@ -72,6 +76,10 @@ export interface State {
   readonly token?: boolean;
   /** Nothing can order a card yet, so only tests set this [1149]. */
   readonly ordered?: boolean;
+  /** Put outside the game face up, for good [1047]. */
+  readonly expelled?: boolean;
+  /** What a token is, if it is not a copy of a card. */
+  readonly made?: Face;
   /** The coloured symbols that were paid to play it. */
   readonly paid?: readonly string[];
   readonly item?: Item;
@@ -123,6 +131,7 @@ interface Setup {
   readonly rulers: readonly string[];
   readonly main: readonly string[];
   readonly stones: readonly string[];
+  readonly outside?: readonly string[];
 }
 
 export type Event =
@@ -153,7 +162,7 @@ export type Event =
   /** Aiming at something, and answering what is on the chase. Only asked about too. */
   | { type: "target"; id: Ref; source: Id; player: Player }
   | { type: "answer"; player: Player }
-  | { type: "token"; card: string; player: Player; state: State; now?: Id }
+  | { type: "token"; card: string; player: Player; state: State; to?: "items"; now?: Id }
   /** Something is now on the chase. `source` is the card itself if it is a spell. */
   | { type: "chase"; source: Id; player: Player; item: Item }
   | { type: "fade"; id: Id }
@@ -210,6 +219,8 @@ export type Own =
   | { readonly kind: "awakening"; readonly cost: string }
   /** What a card enters the field with [702.3c]. */
   | { readonly kind: "enters"; readonly change: (state: State) => State }
+  /** Costs this much less of a colour, but never less of anything else [903.2k]. */
+  | { readonly kind: "cheaper"; readonly colour: string; readonly by: (c: Aim) => number }
   /** Up to X of the {1}s can be paid with this much life each instead. */
   | { readonly kind: "life for X"; readonly each: number; readonly most: number }
   | { readonly kind: "will"; readonly colours: readonly string[] }

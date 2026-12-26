@@ -72,6 +72,7 @@ export interface Start {
   readonly ruler?: string;
   readonly stones?: number;
   readonly life?: number;
+  readonly outside?: readonly string[];
 }
 
 export class Table {
@@ -89,6 +90,7 @@ export class Table {
       rulers: [s.ruler ?? "Plain Ruler"],
       main: [...(s.deck ?? Array(10).fill("Small")), ...placed[p]!.map(([name]) => name)],
       stones: Array(10).fill("Any Stone"),
+      outside: s.outside ?? [],
     })) as [never, never];
     this.g = newGame({ library, decks, seed: 1, arranged: { first } });
     this.do(this.g.do({ type: "setup", decks, shuffle: false }));
@@ -124,13 +126,13 @@ export class Table {
     return this;
   }
 
-  find(name: string, zone: "field" | "hand" | "graveyard" | "removed" | "ruler" | "deck" = "field"): Id {
+  find(name: string, zone: "field" | "hand" | "graveyard" | "removed" | "ruler" | "deck" | "items" | "outside" = "field"): Id {
     const id = this.g.all(zone).find((i) => this.g.face(i).name === name);
     assert.ok(id !== undefined, `${name} is not in ${zone}: ${this.names(zone)}`);
     return id;
   }
 
-  names(zone: "field" | "hand" | "graveyard" | "removed" | "ruler" | "deck", player?: Player): string[] {
+  names(zone: "field" | "hand" | "graveyard" | "removed" | "ruler" | "deck" | "items" | "outside", player?: Player): string[] {
     const ids = player === undefined ? this.g.all(zone)
       : zone === "field" ? this.g.all(zone).filter((i) => this.g.thing(i)!.controller === player)
       : this.g.zone(zone, player);

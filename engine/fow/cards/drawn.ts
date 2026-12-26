@@ -2,13 +2,16 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, asRuler, attacks, bane, banishThis, barrier, buried, cancel, cannotChase,
-  card, chant, choose, copyToField, drain, draw, enter, enterPaid, field, flying, inGraveyard,
-  isChant, isJRuler, isResonator, itself, jRulers, keywords, lasting, lifeForX, limit,
-  limitCounters, may, mine, pays, pierce, playFree, precision, prevent, quickcast, removeCounter,
-  revolution, ruler, search, shuffle, solo, spell, surviveOnce, swiftness, target, toField,
+  activate, addCounters, adjust, asRuler, attacks, bane, banishThis, barrier, buried, cancel,
+  cannotChase, card, chant, cheaper, choose, chooseOne, copyToField, counters, double, drain,
+  draw, enter, enterPaid, expel, field, flying, gainWillCoin, inGraveyard, isChant, isJRuler,
+  isResonator, itself, jRulers, keywords, lasting, leaves, lifeForX, limit, limitCounters, may,
+  mine, pays, pierce, playFree, precision, prevent, quickcast, removeCounter, revolution, ruler,
+  rulerFromOutside, rulers, search, shuffle, solo, spell, surviveOnce, swiftness, target, toField,
   toHand, totalCost, type Event, type Face, type Id, yours, yourTurn,
 } from "../effects.ts";
+
+const bradOrKiLua = (f: Face) => f.name.includes("Brad") || f.name.includes("Ki Lua");
 
 export const drawn = {
   "Alvarez, the Demon Castle": card(
@@ -94,5 +97,28 @@ export const drawn = {
       yield* shuffle(c);
     } }),
     ...revolution(swiftness, ...barrier((f) => f.attributes.includes("W"))),
+  ),
+
+  "Brad and Ki Lua": card(
+    cheaper("G", (c) => rulers(c, bradOrKiLua).length),
+    activate("knowledge", { will: "{G}", once: true }, { run: function* (c) {
+      yield* addCounters(c, yield* choose(c, "knowledge counter", jRulers(c)), "knowledge", 1);
+      yield* draw(c, 1);
+    } }),
+    activate("double", { will: "{R}", when: yourTurn, once: true }, { run: function* (c) {
+      yield* double(c);
+      const icy = jRulers(c).filter((id) => counters(c, id, "ice") > 0);
+      yield* addCounters(c, yield* choose(c, "ice counter", icy), "ice", -1);
+    } }),
+    leaves({ run: function* (c) {
+      if (!rulers(c, bradOrKiLua).length || !(yield* rulerFromOutside(c, bradOrKiLua))) return;
+      yield* expel(c, rulers(c, (f) => f.races.includes("Moonchild")));
+      const two = (name: string) => function* () {
+        yield* addCounters(c, yield* choose(c, `${name} counters`, rulers(c)), name, 2);
+      };
+      yield* chooseOne(c, {
+        "will coin": () => gainWillCoin(c, "R", "G"), "knowledge counters": two("knowledge"), "ice counters": two("ice"),
+      });
+    } }),
   ),
 };

@@ -311,7 +311,7 @@ function available(g: Game, player: Player, main: boolean): Action[] {
     const key = `${from}:${g.thing(id)!.card}`;
     if (seen.has(key) || !face.cost || !(now || has(face, "Quickcast"))) continue;
     seen.add(key);
-    if (!playable(g, player, id, face.cost)) continue;
+    if (!playable(g, player, id, reduced(g, player, id, face.cost))) continue;
     actions.push({
       option: { kind: "play", label: face.name, data: { id, from } },
       run: () => play(g, player, id, from),
@@ -381,10 +381,11 @@ export function* play(
   g: Game, player: Player, id: Id, from: Zone, free = false,
 ): Play<boolean> {
   const script = scriptOf(g, id);
-  let cost = free ? parseCost("") : g.face(id).cost!; // [903.2k-2]
+  const base = free ? parseCost("") : g.face(id).cost!; // [903.2k-2]
+  let cost = reduced(g, player, id, base);
   let awakened = false;
   for (const { cost: extra } of own(g, id, "awakening")) {
-    const both = add(cost, parseCost(extra));
+    const both = reduced(g, player, id, add(base, parseCost(extra)));
     if (!payment(g, player, both, 0)) continue;
     if (yield* yes(player, `awaken ${g.face(id).name}`)) [cost, awakened] = [both, true];
   }
@@ -429,6 +430,17 @@ const add = (a: Cost, b: Cost): Cost => ({
   colours: [...a.colours, ...b.colours], generic: a.generic + b.generic, x: a.x + b.x,
 });
 
+/** What is left of a cost after the card's own text makes it cheaper. */
+function reduced(g: Game, player: Player, id: Id, cost: Cost): Cost {
+  const colours = [...cost.colours];
+  for (const { colour, by } of own(g, id, "cheaper")) {
+    for (let n = by({ g, self: id, you: player, x: 0 }); n > 0 && colours.includes(colour); n--) {
+      colours.splice(colours.indexOf(colour), 1);
+    }
+  }
+  return { ...cost, colours };
+}
+
 function* chooseX(
   player: Player, least: number, can: (x: number) => boolean,
   fits: (x: number) => boolean = () => true,
@@ -443,15 +455,26 @@ function* chooseX(
 }
 
 /**
- * Which cards to rest to pay, or null if they cannot. Coloured symbols are
- * matched first, and cards that make fewer colours go before the others.
+ * Which cards to rest to pay, or null if they cannot. Will coins are gone once
+ * used, so they are only used when resting cards is not enough.
  */
 function payment(g: Game, player: Player, cost: Cost, x: number): Id[] | null {
-  const ready = [...controlled(g, player, "stones"), ...controlled(g, player)]
+  const cards = [...controlled(g, player, "stones"), ...controlled(g, player)];
+  const coins = controlled(g, player, "items");
+  for (let n = 0; n <= coins.length; n++) {
+    const paid = paymentFrom(g, [...cards, ...coins.slice(0, n)], cost, x);
+    if (paid) return paid;
+  }
+  return null;
+}
+
+/** Coloured symbols are matched first, and cards that make fewer colours go before the others. */
+function paymentFrom(g: Game, cards: readonly Id[], cost: Cost, x: number): Id[] | null {
+  const ready = cards
     .filter((id) => !g.thing(id)!.state.rested)
     .map((id) => ({ id, makes: own(g, id, "will").flatMap((w) => w.colours) }))
     .filter((s) => s.makes.length)
-    .filter((s) => g.thing(s.id)!.zone === "stones" || settled(g, s.id))
+    .filter((s) => g.thing(s.id)!.zone !== "field" || settled(g, s.id))
     .sort((a, b) => a.makes.length - b.makes.length || a.id - b.id);
   const generic = cost.generic + cost.x * x;
   if (ready.length < cost.colours.length + generic) return null;
@@ -473,8 +496,9 @@ function payment(g: Game, player: Player, cost: Cost, x: number): Id[] | null {
 function* pay(g: Game, player: Player, cost: Cost, x: number): Play<boolean> {
   const cards = payment(g, player, cost, x);
   if (!cards) return false;
-  const rested = yield* g.do(...cards.map((id) => ({ type: "rest", id }) as const));
-  return rested.length === cards.length;
+  const done = yield* g.do(...cards.map((id) =>
+    ({ type: g.thing(id)!.zone === "items" ? "banish" : "rest", id }) as const));
+  return done.filter((e) => e.type === "rest" || e.type === "banish").length === cards.length;
 }
 
 /** How many {1}s could be paid with life instead: only 0 unless the card says so. */

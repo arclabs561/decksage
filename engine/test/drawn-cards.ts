@@ -21,6 +21,7 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
     { cost: "{W}{R}{U}{G}{B}", attributes: ["W", "R", "U", "G", "B"] }),
   "Yggdrasil, the World Tree": facts({ name: "Yggdrasil, the World Tree", types: ["Ruler"] }),
   "Dark Charlotte, Alternative": resonator("Dark Charlotte, Alternative", 300, 300),
+  "Brad and Ki Lua": resonator("Brad and Ki Lua", 500, 500, { cost: "{G}{G}{1}" }),
 };
 
 export const CARDS: [string, Entry][] = [
@@ -51,4 +52,6 @@ export const CARDS: [string, Entry][] = [
     facts: chantCard("Light Bolt", "{1}", { attributes: ["W"] }),
     program: chant({ targets: [aResonator()], run: function* (c) { yield* destroy(c, target(c)); } }),
   }],
+  ["Brad Ruler", vanilla(facts({ name: "Brad, Ruler", types: ["Ruler"] }))],
+  ["Ki Lua Ruler", vanilla(facts({ name: "Ki Lua, Ruler", types: ["Ruler"], races: ["Moonchild"] }))],
 ];
