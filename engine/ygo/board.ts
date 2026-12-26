@@ -8,6 +8,9 @@ const SHARED = [5, 6];
 /** The place of a Field Spell, apart from the other spells and traps. */
 export const FIELD = 5;
 
+/** The Pendulum Zones are the outer places for spells and traps. */
+const SCALES = [0, 4];
+
 /** Column and row as the first player sees them. The players share the middle row. */
 const spot = (player: Player, place: number): string => {
   const column = place < 5 ? place : place === 5 ? 1 : 3;
@@ -51,6 +54,16 @@ export const isFree = (g: Game, player: Player, zone: "monster" | "spell", place
       ? spot(controller, state.place!) === spot(player, place)
       : controller === player && state.place === place;
   });
+
+/** The places next to this card that are free. */
+export const beside = (g: Game, id: Id): number[] => {
+  const { zone, controller, state } = g.thing(id)!;
+  return OWN.filter((place) => Math.abs(place - state.place!) === 1 && state.place! < 5 &&
+    isFree(g, controller, zone as "monster" | "spell", place));
+};
+
+export const freeScales = (g: Game, player: Player): number[] =>
+  SCALES.filter((place) => isFree(g, player, "spell", place));
 
 /** Where a card could go now, or could once the cards in `gone` have left. */
 export function places(

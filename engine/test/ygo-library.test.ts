@@ -56,6 +56,13 @@ test("our programs fit the real cards, and duels with them end", { skip: !path &
   }
 });
 
+test("no two playable scales would allow a Pendulum Summon, which is not built", { skip: !path && "no card database" }, () => {
+  const { library } = join(JSON.parse(readFileSync(path!, "utf8")) as Row[]);
+  const scales = [...library.values()].flatMap(({ facts, program }) => (program && facts.scale !== undefined ? [facts.scale] : []));
+  assert.ok(scales.length > 0);
+  assert.ok(Math.max(...scales) - Math.min(...scales) < 2);
+});
+
 test("a card belongs to the groups that its text says it always does", () => {
   const row = (name: string, text: string): Row => ({ ...monster(name, 4, 1000, 1000, "Normal"), text });
   const { library } = join([

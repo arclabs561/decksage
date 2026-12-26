@@ -1,9 +1,9 @@
 // The order things happen in: turns, summons, chains, battle.
 
 import type { Decision, Option } from "../core/core.ts";
-import { FIELD, isLink, places } from "./board.ts";
+import { FIELD, freeScales, isLink, places } from "./board.ts";
 import {
-  controlled, isMonster, isSpell, isTrap, onField, printed,
+  controlled, inScale, isMonster, isPendulum, isSpell, isTrap, onField, printed,
 } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
@@ -15,6 +15,8 @@ export class Over extends Error {}
 
 const LARGEST_HAND = 6;
 const LASTING = ["Continuous", "Equip", "Field"];
+/** Putting a Pendulum card in its zone, which is activating it as a spell. */
+const SCALE: Effect = { run: function* () {} };
 
 export const pick = function* (
   player: Player, kind: string, options: readonly Option[], least = 1, most = 1,
@@ -55,8 +57,10 @@ export function* place(
 }
 
 /** Puts a spell or trap on the field, and returns what it is there. An older Field Spell makes way. */
-export function* toSpells(g: Game, player: Player, id: Id, state: State): Play<Id | undefined> {
-  const where = yield* place(g, player, "spell", id);
+export function* toSpells(
+  g: Game, player: Player, id: Id, state: State, free?: readonly number[],
+): Play<Id | undefined> {
+  const where = yield* place(g, player, "spell", id, free);
   if (where.place === FIELD) {
     const old = controlled(g, player, "spell").filter((i) => g.thing(i)!.state.place === FIELD);
     yield* g.do(...old.map((i) => ({ type: "move", id: i, to: "grave", how: "rule" }) as const));
@@ -275,7 +279,7 @@ function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
   if (item.stays && here) yield* g.do({ type: "live", id: self });
   // These do nothing once they are gone. Another spell that stays, like Swords, still does.
   const gone = item.there && !here;
-  if (gone && printed(g, self).kinds.some((k) => LASTING.includes(k))) return false;
+  if (gone && (inScale(g.known(self)) || printed(g, self).kinds.some((k) => LASTING.includes(k)))) return false;
   if (here && g.face(self).negated) return false;
   const s: Scope = { g, self, you };
   const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
@@ -342,6 +346,9 @@ function uses(g: Game, player: Player): Use[] {
     const thing = g.thing(id)!;
     const set = thing.zone === "spell" && thing.state.down === true;
     const face = set ? printed(g, id) : g.face(id);
+    if (thing.zone === "hand" && isPendulum(face) && active === player && freeScales(g, player).length) {
+      found.push({ id, effect: SCALE, card: true, stays: true, speed: 1, event: null });
+    }
     for (const a of face.abilities as readonly Ability[]) {
       if (a.kind === "card") {
         const speed = speedOf(face.kinds);
@@ -378,7 +385,10 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
     let source = use.id;
     const key = onceKey(g, player, use);
     if (use.card && g.thing(source)!.zone === "hand") {
-      source = (yield* toSpells(g, player, source, {})) ?? source;
+      const put = effect === SCALE
+        ? toSpells(g, player, source, { as: ["Spell", "Pendulum"] }, freeScales(g, player))
+        : toSpells(g, player, source, {});
+      source = (yield* put) ?? source;
     } else if (use.card) yield* g.do({ type: "open", id: source });
     const s: Scope = { g, self: source, you: player };
     if (key !== null) yield* g.do({ type: "spend", what: key });

@@ -19,6 +19,9 @@ function knight(f: Facts): Facts {
   return { ...f, attribute: "EARTH", race: "Warrior" };
 }
 
+const pendulum = (name: string, scale: number): Facts =>
+  ({ ...monster(name, 2, 700, 700, "Pendulum", "Effect"), scale });
+
 const FACTS: readonly Facts[] = [
   monster("The Man with the Mark", 4, 1100, 900, "Effect"),
   monster("Sari of the Silverwing Axe", 3, 600, 200, "Effect"),
@@ -27,6 +30,7 @@ const FACTS: readonly Facts[] = [
   linked("Dharc the Dark Charmer, Gloomy", 1600, "Bottom-Left", "Bottom-Right"),
   spell("Evil Eye Domain - Pareidolia", "Field"),
   trap("Subsurface Stage Divers"),
+  pendulum("Vaylantz Buster Baron", 1),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const lasting = (f: Facts): [string, Entry] => [f.name, { facts: f, program: stays({}) }];
@@ -44,6 +48,7 @@ export const CARDS = new Map<string, Entry>([
     program: once({ during: ["open", "calculation"], targets: [spellOrTrap()], run: (c) => destroy(c, target(c)) }),
   }],
   plain(monster("Some Apophis", 4, 1200, 1000)),
+  plain(pendulum("Vaylantz Page", 1)),
   plain(monster("Tame Evil Eye", 3, 900, 1200)),
   lasting(spell("Evil Eye of Selene", "Continuous")),
   plain(wind(monster("Harpie Chick", 3, 700, 700))),

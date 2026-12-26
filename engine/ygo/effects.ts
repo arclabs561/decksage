@@ -2,9 +2,9 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { FIELD, isFree, isLink, places, pointsAt } from "./board.ts";
+import { FIELD, beside, isFree, isLink, places, pointsAt } from "./board.ts";
 import { card as option, makeable, pick, place, position, toSpells, yes } from "./play.ts";
-import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
+import { controlled, inScale, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
   Replace, Scope, Static, Target, Trigger, Zone,
@@ -218,6 +218,10 @@ export const specialSummoned = (s: Scope, id: Id): boolean => {
 export const named = (face: Face, word: string): boolean =>
   [face.name, ...(face.treatedAs ?? [])].some((name) => name.includes(word));
 
+/** A card in either player's Pendulum Zone. */
+export const pendulum = (test: Test = () => true): Target =>
+  spellOrTrap((s, f, id) => inScale(s.g.thing(id)!) && test(s, f, id));
+
 /** An effect's targets, without those that are no longer legal. */
 export const target = (c: Act, which = 0): readonly Id[] => c.targets[which] ?? [];
 
@@ -314,6 +318,13 @@ export const canSummon = (s: Scope, id: Id, pos: Position = "attack"): boolean =
 /** Your free places that this monster points at. */
 export const pointedPlaces = (s: Scope): number[] =>
   faceUp(s, s.self) ? pointsAt(s.g, s.self, s.you).filter((at) => isFree(s.g, s.you, "monster", at)) : [];
+/** The free places next to a card. */
+export const nextTo = (s: Scope, id: Id): number[] => (s.g.thing(id) ? beside(s.g, id) : []);
+/** Your monster place in the same column as this card, if it is free. */
+export const sameColumn = (s: Scope): number[] => {
+  const { place: at } = s.g.known(s.self).state;
+  return at !== undefined && isFree(s.g, s.you, "monster", at) ? [at] : [];
+};
 /** Whether a monster's position can be changed. A Link Monster's never can. */
 export const canTurn = (s: Scope, id: Id): boolean => !isLink(s.g.face(id));
 /** Whether nothing in a battle's damage step is going on. */
@@ -418,6 +429,14 @@ export function* summon(
   const where = yield* place(s.g, as, "monster", id, to);
   const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where });
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+/** Moves a card to a place next to it, which its player picks, and perhaps makes it another kind of spell. */
+export function* shift(s: Scope, id: Id, as?: readonly string[]): Play {
+  const free = nextTo(s, id);
+  if (!free.length) return;
+  const at = (yield* place(s.g, s.you, s.g.thing(id)!.zone as "monster" | "spell", id, free)).place!;
+  yield* s.g.do({ type: "shift", id, place: at, ...(as ? { as } : {}) });
 }
 
 export function* link(s: Scope, to: Id): Play {

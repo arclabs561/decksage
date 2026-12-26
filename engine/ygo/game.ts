@@ -73,6 +73,7 @@ export function observe(g: Duel, player: Player): Record<string, unknown> {
       hand: g.zone("hand", p).length,
       deck: g.zone("deck", p).length,
       extra: g.zone("extra", p).length,
+      faceUpExtra: g.zone("extra", p).filter((id) => g.thing(id)!.state.up).map(show),
       monsters: cards("monster"),
       spells: cards("spell"),
       grave: g.zone("grave", p).map(show),

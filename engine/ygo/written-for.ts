@@ -29,4 +29,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Dharc the Dark Charmer, Gloomy": "ada1abb9c3998ef4",
   "Evil Eye Domain - Pareidolia": "72114b43ec919951",
   "Subsurface Stage Divers": "6f84eb9ae8178c95",
+  "Vaylantz Buster Baron": "75576cc4d42921d1",
 };

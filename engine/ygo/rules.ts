@@ -17,6 +17,12 @@ export const isMonster = (f: Facts): boolean => f.kinds.includes("Monster");
 export const isSpell = (f: Facts): boolean => f.kinds.includes("Spell");
 export const isTrap = (f: Facts): boolean => f.kinds.includes("Trap");
 
+export const isPendulum = (f: Facts): boolean => f.scale !== undefined;
+
+/** Whether a card is in a Pendulum Zone. */
+export const inScale = ({ zone, state }: { zone: string; state: State }): boolean =>
+  zone === "spell" && !!state.as?.includes("Pendulum");
+
 /** Whether a card starts in the extra deck. */
 export const isExtra = (f: Facts): boolean =>
   ["Fusion", "Synchro", "Xyz", "Link"].some((kind) => f.kinds.includes(kind));
@@ -59,6 +65,7 @@ export function rulebook(library: Library): Rulebook {
     reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain" && zone !== "material",
     works: (thing, ability) => {
       const zones = "zones" in ability ? ability.zones : undefined;
+      if (inScale(thing)) return thing.state.live === true && !!zones?.includes("scale");
       if (zones) return zones.includes(thing.zone);
       return thing.zone === "monster" || (thing.zone === "spell" && thing.state.live === true && !thing.state.as);
     },
@@ -82,6 +89,10 @@ export function rulebook(library: Library): Rulebook {
           return !g.thing(e.id)?.state.down;
         case "link":
           return !g.thing(e.id) || !g.thing(e.to);
+        case "shift": {
+          const { zone, controller } = g.thing(e.id) ?? {};
+          return !onField(zone) || !isFree(g, controller!, zone, e.place);
+        }
         case "control":
           return !g.thing(e.id) || !places(g, e.player, "monster").length;
         case "damage":
@@ -114,7 +125,7 @@ export function rulebook(library: Library): Rulebook {
             if (e.shuffle) w.shuffle("deck", player);
           }
           const names = e.decks.flatMap((deck) => [...deck.main, ...deck.extra]);
-          w.table({ placed: names.some((name) => faceOf(name).arrows?.length) });
+          w.table({ placed: names.some((name) => faceOf(name).arrows?.length || isPendulum(faceOf(name))) });
           if (e.shuffle) w.table({ active: w.random(2) as Player });
         },
       },
@@ -130,12 +141,16 @@ export function rulebook(library: Library): Rulebook {
       move: {
         commit: (w, e, g) => {
           const { zone, state: { proper } } = g.thing(e.id)!;
-          const to = (e.to === "hand" || e.to === "deck") && isExtra(printed(g, e.id)) ? "extra" : e.to;
+          // A Pendulum card goes face-up to the extra deck, unless it never got to the field.
+          const up = e.to === "grave" && onField(zone) && isPendulum(printed(g, e.id)) && !refused(g, e.id);
+          const back = (e.to === "hand" || e.to === "deck") && isExtra(printed(g, e.id));
+          const to = up || back ? "extra" : e.to;
           const from = zone as Zone;
           const controller = e.as ?? g.thing(e.id)!.owner;
           const made = e.summon === "synchro" || e.summon === "xyz" || e.summon === "link";
           const state: State = {
             arrived: g.table.turn,
+            ...(up ? { up } : {}),
             ...(onField(e.to) ? { home: controller, came: { how: e.summon, from } } : {}),
             ...(made || (proper && (onField(e.to) || e.to === "grave" || e.to === "banished"))
               ? { proper: true } : {}),
@@ -215,6 +230,9 @@ export function rulebook(library: Library): Rulebook {
         },
       },
       link: { commit: (w, e) => w.state(e.id, { linked: e.to }) },
+      shift: {
+        commit: (w, e) => w.state(e.id, { place: e.place, ...(e.as ? { as: e.as } : {}) }),
+      },
       control: {
         commit: (w, e, g) => {
           w.state(e.id, placed(g, "monster", e.player, e.id, e.place));
@@ -280,6 +298,12 @@ export function rulebook(library: Library): Rulebook {
   }
   return book;
 }
+
+/** Whether this is a spell or trap whose activation has been negated. */
+const refused = (g: Game, id: Id): boolean => g.all("chain").some((link) => {
+  const { source, card, negated } = g.thing(link)!.state.item!;
+  return source === id && card && negated;
+});
 
 /** The place asked for, or the first free one if that is taken. */
 function placed(

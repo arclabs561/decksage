@@ -81,7 +81,7 @@ export function randomDuels(from: number, to: number, library = LIBRARY, deck = 
 }
 
 /** What starts where. A name can be given with a state, such as face-down. */
-type Card = string | readonly [string, State];
+export type Card = string | readonly [string, State];
 export interface Start {
   readonly monster?: readonly Card[];
   readonly spell?: readonly Card[];

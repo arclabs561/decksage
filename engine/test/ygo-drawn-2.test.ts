@@ -3,10 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Session } from "../core/core.ts";
+import { observe } from "../ygo/game.ts";
 import { turn } from "../ygo/play.ts";
 import { CARDS } from "./ygo-drawn-2-cards.ts";
-import type { State } from "../ygo/types.ts";
-import type { Start } from "./ygo-table.ts";
+import type { Player, State } from "../ygo/types.ts";
+import type { Card, Start } from "./ygo-table.ts";
 import { Table, set } from "./ygo-table.ts";
 
 const table = (me: Start, foe: Start = {}): Table => new Table(me, foe, CARDS);
@@ -355,4 +356,70 @@ test("What Stage Divers adds cannot be summoned, set or used by you until the tu
   const hit = "Middle -> Small";
   assert.throws(() => start("Kuriboh").turns(2, "1 battle", hit, `0 ${use}`, "0 activate:Kuriboh"), /never came up/);
   assert.ok(start("Sangan", { hand: ["Kuriboh"] }).turns(2, "1 battle", hit, `0 ${use}`, "0 activate:Kuriboh"));
+});
+
+const BARON = "Vaylantz Buster Baron";
+const PAGE = "Vaylantz Page";
+const scale = (name: string, place: number): Card => [name, { place, as: ["Spell", "Pendulum"] }];
+
+test("A Pendulum card goes from the hand to an outer spell place, and works there as a spell", () => {
+  const t = table({ hand: [BARON] }).turns(1, `activate:${BARON}`, "place:spell 4");
+  const { state } = t.g.thing(t.find(BARON, "spell"))!;
+  assert.deepEqual([state.place, state.as, t.names("monster", 0)], [4, ["Spell", "Pendulum"], []]);
+  for (const spell of [[scale(PAGE, 0), scale(PAGE, 4)], [at(0, "Umi"), scale(PAGE, 4)]]) {
+    assert.throws(() => table({ hand: [BARON], spell }).turns(1, `activate:${BARON}`), /never came up/);
+  }
+});
+
+test("A Pendulum card that would go from the field to the graveyard goes face-up to the extra deck", () => {
+  const blow = { spell: [set("Pointed Blow"), set("Spell Blow")] };
+  const shown = (t: Table) => (observe(t.g, 1)["opponent"] as { faceUpExtra: unknown[] }).faceUpExtra.length;
+  const monster = table({ monster: [PAGE] }, blow).turns(1, "1 activate:Pointed Blow");
+  const spell = table({ spell: [scale(PAGE, 0)] }, blow).turns(1, "1 activate:Spell Blow");
+  for (const t of [monster, spell]) assert.deepEqual([t.names("extra", 0), t.names("grave", 0), shown(t)], [[PAGE], [], 1]);
+  const refused = table({ hand: [PAGE] }, { spell: [set("Solemn Judgment")] })
+    .turns(1, `activate:${PAGE}`, "1 activate:Solemn Judgment");
+  assert.deepEqual([refused.names("extra", 0), refused.names("grave", 0)], [[], [PAGE]]);
+});
+
+test("Buster Baron leaves his scale for the monster place in the same column, if it is free", () => {
+  const t = table({ spell: [scale(BARON, 4)] }).turns(1, `activate:${BARON}`);
+  assert.equal(t.g.thing(t.find(BARON, "monster"))!.state.place, 4);
+  assert.throws(() => table({ spell: [scale(BARON, 4)], monster: [at(4, "Small")] })
+    .turns(1, `activate:${BARON}`), /never came up/);
+});
+
+test("After Buster Baron's scale effect only Vaylantz monsters can be special summoned, for a turn", () => {
+  const play = (back: string, turns: number, ...first: string[]) =>
+    table({ spell: [scale(BARON, 0)], hand: ["Come Back"], grave: [back] }).turns(turns, ...first, "0 activate:Come Back");
+  assert.ok(play(PAGE, 1, `activate:${BARON}`));
+  assert.throws(() => play("Small", 1, `activate:${BARON}`), /never came up/);
+  assert.ok(play("Small", 3, `0 activate:${BARON}`, "1 end"));
+  assert.ok(table({ spell: [scale(BARON, 0)], hand: ["Small"] }).turns(1, `activate:${BARON}`, "summon:Small"));
+});
+
+test("A special summoned Buster Baron moves another Vaylantz monster one place along", () => {
+  const out = `activate:${BARON}`;
+  const start = (...monster: Card[]) => table({ spell: [scale(BARON, 0)], monster });
+  const t = start(at(2, PAGE)).turns(1, out, out, "place:monster 3");
+  assert.equal(t.g.thing(t.find(PAGE, "monster"))!.state.place, 3);
+  assert.throws(() => start(at(2, PAGE)).turns(1, out, out, "place:monster 4"), /never came up/);
+  assert.throws(() => start(at(2, PAGE), at(1, "Small"), at(3, "Small")).turns(1, out, out), /never came up/);
+  assert.throws(() => start(at(2, "Small")).turns(1, out, out), /never came up/);
+  assert.throws(() => table({ hand: [BARON], monster: [at(2, PAGE)] }).turns(1, `summon:${BARON}`, out), /never came up/);
+});
+
+test("When Buster Baron moves he can push a card out of its scale, where it is a Continuous Spell", () => {
+  const out = `activate:${BARON}`;
+  const start = (mine: Card[], theirs: Card[]) =>
+    table({ spell: [scale(BARON, 0), ...mine], monster: [at(2, BARON)] }, { spell: theirs });
+  const place = (t: Table, who: Player) => {
+    const id = t.g.all("spell").find((i) => t.g.thing(i)!.controller === who && t.g.known(i).card === PAGE)!;
+    return [t.g.thing(id)!.state.place, t.g.face(id).kinds];
+  };
+  const pushed = [3, ["Spell", "Continuous"]];
+  assert.deepEqual(place(start([scale(PAGE, 4)], []).turns(1, out, out, "place:monster 1", `yes:use ${BARON}`), 0), pushed);
+  assert.deepEqual(place(start([], [scale(PAGE, 4)]).turns(1, out, out, "place:monster 1", `yes:use ${BARON}`), 1), pushed);
+  assert.throws(() => start([scale(PAGE, 4), at(3, "Umi")], [])
+    .turns(1, out, out, "place:monster 1", `yes:use ${BARON}`), /never came up/);
 });

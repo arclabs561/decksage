@@ -30,6 +30,8 @@ export interface Facts {
   readonly def: number | null;
   /** The ways a Link Monster points. It has as many links as arrows. */
   readonly arrows?: readonly string[];
+  /** The number on both sides of a Pendulum Monster. */
+  readonly scale?: number;
   /** Names it counts as having for cards that ask, besides its own. */
   readonly treatedAs?: readonly string[];
   /** The names in its text, for cards that ask what another one mentions. */
@@ -48,6 +50,8 @@ export type Position = "attack" | "defence";
 
 export interface State {
   readonly down?: boolean;
+  /** Face-up in the extra deck. */
+  readonly up?: boolean;
   readonly pos?: Position;
   /** Which of its zone's places it is in. */
   readonly place?: number;
@@ -174,6 +178,8 @@ export type Event =
   | { type: "open"; id: Id }
   | { type: "live"; id: Id }
   | { type: "link"; id: Id; to: Id }
+  /** Moving to another place in the same zone. A spell there can also become another kind. */
+  | { type: "shift"; id: Id; place: number; as?: readonly string[] }
   | { type: "control"; id: Id; player: Player; place?: number }
   /** Activating at all. Only ever asked about, to see if something forbids it. */
   | { type: "activate"; id: Id; player: Player; card: boolean }

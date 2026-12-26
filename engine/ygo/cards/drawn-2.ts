@@ -2,11 +2,11 @@
 
 import {
   beforeDamage, byEffect, called, canSummon, change, choose, defending, equipThis, faceUp, field,
-  forbid, grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, on, once, onceKey,
-  other, outsideDamage, pointedPlaces, printed, search, shuffleDeck, specialSummoned, spellRoom, stays, summon,
-  summoned, target, theirDoing, toHand, until, wasField, whileEquipped, whose, yours,
+  forbid, grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, nextTo, on, once, onceKey,
+  other, outsideDamage, pendulum, pointedPlaces, printed, sameColumn, search, shift, shuffleDeck,
+  specialSummoned, spellRoom, stays, summon, summoned, target, theirDoing, toHand, until, wasField, whileEquipped, whose, yours,
 } from "../effects.ts";
-import type { Face, Id, Program, Scope } from "../effects.ts";
+import type { Effect, Face, Id, Program, Scope } from "../effects.ts";
 
 const isTemple = (f: Face): boolean => f.name === "Temple of the Kings";
 const hasTemple = (s: Scope): boolean =>
@@ -29,6 +29,16 @@ const isWeakDark = (f: Face): boolean => isMonster(f) && isDark(f) && f.def !== 
 /** The Level 7 ones you could summon from your hand or graveyard. */
 const knights = (s: Scope): Id[] => [...s.g.zone("hand", s.you), ...grave(s, s.you)]
   .filter((id) => isEarthWarrior(s.g.face(id)) && s.g.face(id).level === 7 && canSummon(s, id));
+
+const isVaylantz = (f: Face): boolean => isMonster(f) && named(f, "Vaylantz");
+/** What the Baron does when it has moved, by its own effect, another's, or a change of control. */
+const unhinge: Effect = {
+  once: "name",
+  targets: [pendulum((s, _, id) => nextTo(s, id).length > 0)],
+  *run(c) {
+    for (const id of target(c)) yield* shift(c, id, ["Spell", "Continuous"]);
+  },
+};
 
 const isToken = (f: Face): boolean => f.kinds.includes("Token");
 const isEvilEye = (f: Face): boolean => isMonster(f) && named(f, "Evil Eye");
@@ -192,7 +202,37 @@ export const drawn2 = {
       yield* until(c, "turn", forbid("attempt", (s, e) => e.player === s.you && e.how !== "flip" && same(s, e.id)));
       yield* until(c, "turn", forbid("summon", (s, e) => e.as === s.you && same(s, e.id)));
       yield* until(c, "turn", forbid("activate", (s, e) =>
-        e.player === s.you && isMonster(s.g.face(e.id)) && same(s, e.id)));
+        e.player === s.you && !e.card && isMonster(s.g.face(e.id)) && same(s, e.id)));
     },
   }),
+
+  "Vaylantz Buster Baron": [
+    {
+      kind: "use", zones: ["scale"],
+      effect: {
+        once: "name",
+        if: (s) => sameColumn(s).length > 0 && canSummon(s, s.self),
+        *run(c) {
+          if (sameColumn(c).length) yield* summon(c, c.self, undefined, c.you, "special", sameColumn(c));
+          yield* until(c, "turn", forbid("summon", (s, e) =>
+            e.as === s.you && !["normal", "set"].includes(e.how) &&
+            s.g.thing(e.id)?.zone !== "extra" && !isVaylantz(printed(s.g, e.id))));
+        },
+      },
+    },
+    {
+      kind: "use",
+      effect: {
+        once: "name",
+        if: (s) => specialSummoned(s, s.self),
+        targets: [monster((s, f, id) =>
+          id !== s.self && yours(s, id) && isVaylantz(f) && nextTo(s, id).length > 0)],
+        *run(c) {
+          for (const id of target(c)) yield* shift(c, id);
+        },
+      },
+    },
+    on("shift", (s, e) => e.id === s.self, unhinge, { optional: true }),
+    on("control", (s, e) => e.id === s.self, unhinge, { optional: true }),
+  ],
 } satisfies Record<string, Program>;
