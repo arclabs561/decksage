@@ -313,7 +313,8 @@ function uses(g: Game, player: Player): Use[] {
       if (a.kind === "card") {
         const speed = speedOf(face.kinds);
         const waited = set && (thing.state.arrived! < turn || speed === 1);
-        const fromHand = thing.zone === "hand" && room && isSpell(face) && active === player;
+        const fromHand = thing.zone === "hand" && room &&
+          ((isSpell(face) && active === player) || a.fromHand?.({ g, self: id, you: player }));
         if (waited || fromHand) {
           found.push({ id, effect: a.effect, card: true, stays: a.stays, speed, event: null });
         }
@@ -582,7 +583,9 @@ function* damageStep(g: Game, id: Id): Play {
   }
   yield* window(g, "damage", held);
   const lost = g.all("monster").filter((m) => g.thing(m)!.state.doomed);
-  yield* g.do(...lost.map((m) => ({ type: "destroy", id: m, battle: true }) as const));
+  if (lost.length) yield* g.do({ type: "destroy all", ids: lost, battle: true });
+  const saved = lost.filter((m) => g.thing(m));
+  yield* g.do(...saved.map((m) => ({ type: "doom", id: m, saved: true }) as const));
   yield* window(g, "damage");
 }
 

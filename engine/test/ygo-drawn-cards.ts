@@ -2,7 +2,7 @@
 // are stood in for by made-up ones.
 
 import { drawn } from "../ygo/cards/drawn.ts";
-import { change, choose, monster as anyMonster, once, summon, xyz } from "../ygo/effects.ts";
+import { change, choose, destroy, equip, monster as anyMonster, once, stays, summon, xyz } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
@@ -13,6 +13,7 @@ const FACTS: readonly Facts[] = [
   spell("Reverse Breaker", "Equip"),
   trap("Xyz Bento"),
   trap("Synchro Transmission"),
+  trap("Phantasm Spiral Assault"),
   spell("Myutant Blast", "Equip"),
   monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
   monster("Chaos Archfiend", 8, 3000, 2000, "Synchro", "Effect"),
@@ -47,6 +48,15 @@ export const CARDS = new Map<string, Entry>([
         for (const id of yield* choose(c, "summon", there)) yield* summon(c, id, "attack", c.you, "xyz");
       },
     }),
+  }],
+  plain(monster("Phantasm Spiral Dragon", 8, 2900, 2900, "Normal")),
+  ...["One", "Two", "Three"].map((n): [string, Entry] => [`Phantasm Spiral ${n}`, {
+    facts: spell(`Phantasm Spiral ${n}`, "Equip"), program: equip(anyMonster()),
+  }]),
+  ["Umi", { facts: spell("Umi", "Continuous"), program: stays({}) }],
+  ["Wipe", {
+    facts: spell("Wipe"),
+    program: once({ run: (c) => destroy(c, c.g.all("monster")) }),
   }],
   plain({ ...monster("Light Tuner", 4, 900, 900, "Tuner"), attribute: "LIGHT" }),
   plain(monster("Dark Tuner", 4, 900, 900, "Tuner")),

@@ -68,6 +68,7 @@ export function rulebook(library: Library): Rulebook {
         case "move":
         case "turn over":
         case "doom":
+        case "mark":
           return !g.thing(e.id);
         case "destroy":
           return !onField(g.thing(e.id)?.zone);
@@ -159,13 +160,23 @@ export function rulebook(library: Library): Rulebook {
         commit: (w, e, g) =>
           w.table({ lost: [...g.table.lost, { player: e.player, reason: e.reason }] }),
       },
+      "destroy all": {
+        split: (_, { ids, battle }) =>
+          ids.map((id) => ({ type: "destroy", id, ...(battle ? { battle } : {}) }) as const),
+      },
       destroy: {
         split: (_, e) => [{
           type: "move", id: e.id, to: e.to ?? "grave", how: "destroy",
           ...(e.battle ? { battle: true } : {}),
         }],
       },
-      doom: { commit: (w, e) => w.state(e.id, { doomed: true }) },
+      doom: { commit: (w, e) => w.state(e.id, { doomed: !e.saved }) },
+      mark: {
+        commit: (w, e, g) => {
+          const { marks = {} } = g.thing(e.id)!.state;
+          w.state(e.id, { marks: { ...marks, [e.by]: (marks[e.by] ?? 0) + 1 } });
+        },
+      },
       damage: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, -e.amount) }) },
       life: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, e.change) }) },
       attempt: {

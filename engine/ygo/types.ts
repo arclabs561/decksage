@@ -61,6 +61,8 @@ export interface State {
   readonly doomed?: boolean;
   /** Came from the extra deck in its own way, so effects can bring it back later. */
   readonly proper?: boolean;
+  /** What effects have counted on it, by the card that counts. */
+  readonly marks?: Readonly<Record<Id, number>>;
   readonly item?: Item;
 }
 
@@ -139,8 +141,11 @@ export type Event =
   | { type: "draw"; player: Player }
   | { type: "cause"; by: Table["cause"] }
   | { type: "lose"; player: Player; reason: string }
+  /** Destroying cards together, so that one effect can save several of them. */
+  | { type: "destroy all"; ids: readonly Id[]; battle?: boolean }
   | { type: "destroy"; id: Id; battle?: boolean; to?: Zone }
-  | { type: "doom"; id: Id }
+  | { type: "doom"; id: Id; saved?: boolean }
+  | { type: "mark"; id: Id; by: Id }
   | { type: "damage"; player: Player; amount: number; source: Id; battle?: boolean }
   | { type: "life"; player: Player; change: number }
   /** Trying to summon. Nothing has moved, and this can still be negated. */
@@ -210,7 +215,9 @@ export interface Effect {
 
 export type Own =
   /** What a spell or trap does when it is activated. `stays` keeps it on the field. */
-  | { readonly kind: "card"; readonly effect: Effect; readonly stays: boolean }
+  | { readonly kind: "card"; readonly effect: Effect; readonly stays: boolean;
+      /** When it can be activated from the hand, if the rules would not let it. */
+      readonly fromHand?: (s: Scope) => boolean }
   /** An effect its controller chooses to use. */
   | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
   /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */

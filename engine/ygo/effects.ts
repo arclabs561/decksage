@@ -69,8 +69,10 @@ export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid 
 /** Has something else happen in place of an event. */
 export const instead = <K extends Event["type"]>(
   type: K, when: When<K>, events: (s: Scope, e: EventOf<K>) => Play<readonly Event[]>,
+  more: { zones?: Zone[] } = {},
 ): Replace => ({
   kind: "replace",
+  ...more,
   when: (s, e) => e.type === type && when(s, e as EventOf<K>),
   instead: (s, e) => events(s, e as EventOf<K>),
 });
@@ -239,6 +241,11 @@ export const theirDoing = (s: Scope, e: EventOf<"move">): boolean => {
   const { cause } = s.g.table;
   return e.battle === true || (cause !== null && cause.player !== s.you);
 };
+/** Whether these two are fighting each other. */
+export const fighting = (s: Scope, a: Id, b: Id): boolean => {
+  const { attacker, target: against } = s.g.table.battle ?? {};
+  return (a === attacker && b === against) || (b === attacker && a === against);
+};
 /** Whether a card can be Special Summoned, and there is room for it. */
 export const canSummon = (s: Scope, id: Id): boolean =>
   s.g.allows({ type: "summon", id, how: "special", as: s.you, pos: "attack" });
@@ -251,7 +258,7 @@ export const cardActivated = (s: Scope): Id | undefined => {
 };
 
 export function* destroy(s: Scope, ids: readonly Id[]): Play {
-  yield* s.g.do(...ids.map((id) => ({ type: "destroy", id }) as const));
+  yield* s.g.do({ type: "destroy all", ids });
 }
 
 export function* banish(s: Scope, ids: readonly Id[]): Play {
@@ -274,6 +281,16 @@ export function* toExtra(s: Scope, ids: readonly Id[]): Play<boolean> {
 
 export function* draw(s: Scope, count = 1): Play {
   for (let i = 0; i < count; i++) yield* s.g.do({ type: "draw", player: s.you });
+}
+
+/** Counts one more on a card for this one, and returns how many that makes. */
+export function* mark(s: Scope, id: Id): Play<number> {
+  yield* s.g.do({ type: "mark", id, by: s.self });
+  return s.g.thing(id)?.state.marks?.[s.self] ?? 0;
+}
+
+export function* winDuel(s: Scope): Play {
+  yield* s.g.do({ type: "lose", player: other(s.you), reason: printed(s.g, s.self).name });
 }
 
 /** Negates a link of the chain and destroys its card. */

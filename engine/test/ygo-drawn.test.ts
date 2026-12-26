@@ -252,3 +252,48 @@ test("Synchro Transmission gives a Synchro back for a card, but not on the turn 
     .turns(1, TRANSMIT, TRANSMIT);
   assert.equal(both.g.table.spent.length, 2);
 });
+
+const SPIRALS = ["Phantasm Spiral One", "Phantasm Spiral Two", "Phantasm Spiral Three"];
+const hunt = (...names: string[]): string[] =>
+  names.flatMap((name) => ["0 battle", `Phantasm Spiral Dragon -> ${name}`]);
+
+test("Phantasm Spiral Assault wins at the third Effect Monster its dragon destroys", () => {
+  const start = (equips: string[]): Start => ({
+    monster: ["Phantasm Spiral Dragon"], spell: [set("Phantasm Spiral Assault")], hand: equips,
+  });
+  const ready = (equips: string[]) => [
+    "activate:Phantasm Spiral Assault",
+    ...equips.flatMap((name) => [`activate:${name}`, "Phantasm Spiral Dragon"]),
+  ];
+  const kills = hunt("Sangan", "Middle", "Kuriboh", "Loud Monarch");
+  const prey = { monster: ["Sangan", "Middle", "Kuriboh", "Loud Monarch"], life: 20000 };
+  const t = table(start(SPIRALS), prey).turns(5, ...ready(SPIRALS), ...kills.slice(0, 6));
+  assert.deepEqual(t.g.table.lost, []);
+  t.turns(2, ...kills.slice(6));
+  assert.deepEqual(t.g.table.lost, [{ player: 1, reason: "Phantasm Spiral Assault" }]);
+  const same = [SPIRALS[0]!, SPIRALS[1]!, SPIRALS[1]!];
+  const none = table(start(same), prey).turns(7, ...ready(same), ...kills);
+  assert.deepEqual(none.g.table.lost, []);
+});
+
+test("Phantasm Spiral Assault can be activated from the hand only with Umi there", () => {
+  const start = { monster: ["Phantasm Spiral Dragon"], hand: ["Phantasm Spiral Assault"] };
+  const use = "0 activate:Phantasm Spiral Assault";
+  const t = table(start, { spell: ["Umi"] }).turns(2, "end", "1 summon", use);
+  assert.deepEqual(t.names("grave", 0), ["Phantasm Spiral Assault"]);
+  assert.throws(() => table(start).turns(2, use), /never came up/);
+});
+
+test("Phantasm Spiral Assault in the graveyard saves every Normal Monster at once", () => {
+  const save = "0 yes:save your Normal Monsters";
+  const start: Start = { monster: ["Small", "Middle", "Sangan"], grave: ["Phantasm Spiral Assault"], hand: ["Wipe"] };
+  const t = table(start, { monster: ["Small"] }).turns(1, "activate:Wipe", save);
+  assert.deepEqual([t.names("monster", 0), t.names("monster", 1), t.names("banished", 0)],
+    [["Small", "Middle"], [], ["Phantasm Spiral Assault"]]);
+  const fought = table({ ...start, monster: ["Small"] }, { monster: ["Huge"] })
+    .turns(1, "battle", "Small -> Huge", save);
+  assert.deepEqual([fought.names("monster", 0), fought.life[0], stateOf(fought, "Small").doomed],
+    [["Small"], 6000, false]);
+  const declined = table(start).turns(1, "activate:Wipe", "0 no");
+  assert.deepEqual(declined.names("monster", 0), []);
+});

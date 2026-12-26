@@ -3,9 +3,9 @@
 
 import {
   attach, banish, banishThis, canSummon, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
-  couldMake, discardAtRandom, draw, equipOnly, faceUp, forbid, grants, grave, inGrave, instead,
-  isMonster, isSpell, justNow, link, linked, mainPhase, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
-  spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, yours, yourTurn,
+  couldMake, discardAtRandom, draw, equipOnly, faceUp, fighting, forbid, grants, grave, inGrave, instead,
+  isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, winDuel, yours, yourTurn,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
 
@@ -22,6 +22,20 @@ const isChaosSynchro = (s: Scope, id: Id): boolean => {
   return face.kinds.includes("Synchro") && named(face, "Chaos") && face.name !== "Chaos Archfiend" &&
     canSummon(s, id);
 };
+
+/** How many different "Phantasm Spiral" Equip Spells this monster has. */
+const spirals = (s: Scope, id: Id): number =>
+  new Set(s.g.all("spell").filter((e) => s.g.thing(e)!.state.linked === id)
+    .map((e) => s.g.face(e)).filter((f) => f.kinds.includes("Equip") && named(f, "Phantasm Spiral"))
+    .map((f) => f.name)).size;
+
+/** Your Normal Monsters among cards that are about to be destroyed. */
+const normals = (s: Scope, { ids, battle }: { ids: readonly Id[]; battle?: boolean }): Id[] =>
+  ids.filter((id) => {
+    const face = s.g.face(id);
+    return isMonster(face) && face.kinds.includes("Normal") && yours(s, id) &&
+      s.g.allows({ type: "destroy", id, ...(battle ? { battle } : {}) });
+  });
 
 const isRankUp = (id: Id, s: Scope): boolean => named(printed(s.g, id), "Rank-Up-Magic");
 
@@ -126,11 +140,7 @@ export const drawn = {
       (_, f) => ({ atk: (f.atk ?? 0) + 2000 })),
     { kind: "attacks all" },
     instead("destroy",
-      (s, e) => {
-        const { attacker, target: against } = s.g.table.battle ?? {};
-        return e.battle === true && e.id !== s.self && [attacker, against].includes(s.self) &&
-          [attacker, against].includes(e.id);
-      },
+      (s, e) => e.battle === true && fighting(s, s.self, e.id),
       function* (_, e) {
         return [{ ...e, to: "banished" }];
       }),
@@ -183,4 +193,34 @@ export const drawn = {
       },
     },
   ),
+
+  "Phantasm Spiral Assault": [
+    {
+      kind: "card",
+      stays: false,
+      fromHand: (s) => [...s.g.all("spell"), ...s.g.all("monster")].some((id) => s.g.face(id).name === "Umi"),
+      effect: {
+        targets: [monster((s, f, id) => yours(s, id) && f.name === "Phantasm Spiral Dragon")],
+        run: function* (c) {
+          for (const dragon of target(c)) {
+            yield* until(c, "game", then("move",
+              (s, e) => e.how === "destroy" && e.battle === true && fighting(s, dragon, e.id) &&
+                s.g.face(e.id).kinds.includes("Effect") && whose(s, e.id) !== s.you &&
+                yours(s, dragon) && spirals(s, dragon) >= 3,
+              function* (d) {
+                if ((yield* mark(d, dragon)) >= 3) yield* winDuel(d);
+              }));
+          }
+        },
+      },
+    },
+    instead("destroy all", (s, e) => normals(s, e).length > 0, function* (s, e) {
+      if (!(yield* may(s, "save your Normal Monsters"))) return [e];
+      const saved = normals(s, e);
+      return [
+        { type: "move", id: s.self, to: "banished" },
+        { ...e, ids: e.ids.filter((id) => !saved.includes(id)) },
+      ];
+    }, { zones: ["grave"] }),
+  ],
 } satisfies Record<string, Program>;
