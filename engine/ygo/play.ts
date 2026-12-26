@@ -129,6 +129,10 @@ function broken(g: Game): Event[] {
     const room = controlled(g, player, "monster").length < ROOM;
     fixes.push(room ? { type: "control", id, player } : { type: "move", id, to: "grave", how: "rule" });
   }
+  for (const id of g.all("material")) {
+    if (g.thing(g.thing(id)!.state.linked!)?.zone === "monster") continue;
+    fixes.push({ type: "move", id, to: "grave", how: "rule" });
+  }
   for (const id of g.all("spell")) {
     const { linked, live } = g.thing(id)!.state;
     if (!live || !g.face(id).abilities.some((a) => a.kind === "equip")) continue;

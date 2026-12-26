@@ -14,6 +14,8 @@ export type Zone =
   | "spell"
   | "grave"
   | "banished"
+  /** Under an Xyz Monster, which is what `linked` says. Not on the field. */
+  | "material"
   | "chain";
 
 /** What is printed on a card, except its rules text. The database owns these. */
@@ -48,6 +50,8 @@ export interface State {
   /** The turn its position last changed. */
   readonly turned?: number;
   readonly attacked?: number;
+  /** How it came to the monster zone, and from where. */
+  readonly came?: { readonly how: How | undefined; readonly from: Zone };
   /** Who has it when nobody claims it. */
   readonly home?: Player;
   /** The monster this card is tied to. */
@@ -133,7 +137,7 @@ export type Event =
   | { type: "attempt over" }
   | { type: "summon"; id: Id; how: How; as: Player; pos: Position }
   | { type: "flip"; id: Id; pos: Position; summon?: boolean }
-  | { type: "turn over"; id: Id; pos: Position }
+  | { type: "turn over"; id: Id; pos: Position; effect?: boolean }
   | { type: "open"; id: Id }
   | { type: "live"; id: Id }
   | { type: "link"; id: Id; to: Id }

@@ -96,7 +96,7 @@ export class Table {
       for (const p of [0, 1] as const) {
         for (const { name, zone, state } of start[p]!) {
           const id = g.zone("deck", p).findLast((i) => g.known(i).card === name)!;
-          yield* g.do({ type: "move", id, to: zone, as: p, state: { ...state, ...("pos" in state ? { arrived: 0 } : {}) } });
+          yield* g.do({ type: "move", id, to: zone, as: p, state: { ...("pos" in state ? { arrived: 0 } : {}), ...state } });
         }
         yield* g.do({ type: "life", player: p, change: (starts[p]!.life ?? 8000) - 8000 });
       }

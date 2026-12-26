@@ -118,10 +118,24 @@ export const discardThis: Cost = {
   },
 };
 
+export const banishThis: Cost = {
+  can: (s) => s.g.thing(s.self) !== undefined,
+  *pay(s) {
+    yield* s.g.do({ type: "move", id: s.self, to: "banished" });
+  },
+};
+
 // Verbs ----------------------------------------------------------------------
 
 export const field = (s: Scope, player: Player, zone: "monster" | "spell" = "monster"): Id[] =>
   controlled(s.g, player, zone);
+export const grave = (s: Scope, player: Player): readonly Id[] => s.g.zone("grave", player);
+
+/** What has just happened and can still be responded to. */
+export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K>): boolean =>
+  s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
+/** Who had a card, even if it has gone. */
+export const whose = (s: Scope, id: Id): Player => s.g.known(id).controller;
 export const room = (s: Scope): boolean => field(s, s.you).length < ROOM;
 
 /** The chain link this card answers, if it is a spell or trap being activated. */
@@ -155,6 +169,21 @@ export function* gainLife(s: Scope, player: Player, change: number): Play {
 export function* turnUp(s: Scope, ids: readonly Id[]): Play {
   yield* s.g.do(...ids.map((id) =>
     ({ type: "flip", id, pos: s.g.thing(id)!.state.pos ?? "defence" }) as const));
+}
+
+/** Puts a card under an Xyz Monster. */
+export function* attach(s: Scope, id: Id, to: Id): Play {
+  yield* s.g.do({ type: "move", id, to: "material", state: { linked: to } });
+}
+
+/** Turns a monster from attack to defence or back. Face-down ones go to attack. */
+export function* changePosition(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => {
+    const { down, pos } = s.g.thing(id)!.state;
+    return down
+      ? ({ type: "flip", id, pos: "attack" } as const)
+      : ({ type: "turn over", id, pos: pos === "attack" ? "defence" : "attack", effect: true } as const);
+  }));
 }
 
 /** Summons by an effect, and returns what the monster is now. */

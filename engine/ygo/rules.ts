@@ -52,7 +52,7 @@ export function rulebook(library: Library): Rulebook {
     always: [],
     base: (thing) =>
       !thing.card ? NOTHING : thing.state.down ? HIDDEN : faceOf(thing.card),
-    reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain",
+    reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain" && zone !== "material",
     works: (thing, ability) => {
       const zones = "zones" in ability ? ability.zones : undefined;
       if (zones) return zones.includes(thing.zone);
@@ -122,7 +122,7 @@ export function rulebook(library: Library): Rulebook {
           const from = g.thing(e.id)!.zone as Zone;
           const controller = e.as ?? g.thing(e.id)!.owner;
           const state: State = onField(e.to)
-            ? { arrived: g.table.turn, home: controller, ...e.state }
+            ? { arrived: g.table.turn, home: controller, came: { how: e.summon, from }, ...e.state }
             : e.state ?? {};
           const how = { controller, ...(e.at ? { at: e.at } : {}) };
           return { ...e, from, now: w.move(e.id, e.to, state, how) };
@@ -167,7 +167,10 @@ export function rulebook(library: Library): Rulebook {
         commit: (w, e, g) =>
           w.state(e.id, { down: false, pos: e.pos, ...(e.summon ? { turned: g.table.turn } : {}) }),
       },
-      "turn over": { commit: (w, e, g) => w.state(e.id, { pos: e.pos, turned: g.table.turn }) },
+      "turn over": {
+        commit: (w, e, g) =>
+          w.state(e.id, { pos: e.pos, ...(e.effect ? {} : { turned: g.table.turn }) }),
+      },
       open: { commit: (w, e, g) => w.state(e.id, { down: false, arrived: g.table.turn }) },
       live: {
         commit: (w, e) => {
