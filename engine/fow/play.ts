@@ -377,9 +377,11 @@ function playable(g: Game, player: Player, id: Id, cost: Cost): boolean {
   return false;
 }
 
-function* play(g: Game, player: Player, id: Id, from: Zone): Play<boolean> {
+export function* play(
+  g: Game, player: Player, id: Id, from: Zone, free = false,
+): Play<boolean> {
   const script = scriptOf(g, id);
-  let cost = g.face(id).cost!;
+  let cost = free ? parseCost("") : g.face(id).cost!; // [903.2k-2]
   let awakened = false;
   for (const { cost: extra } of own(g, id, "awakening")) {
     const both = add(cost, parseCost(extra));

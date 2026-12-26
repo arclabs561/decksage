@@ -70,6 +70,8 @@ export interface State {
   /** What was chosen for {X} when it was played. */
   readonly x?: number;
   readonly token?: boolean;
+  /** Nothing can order a card yet, so only tests set this [1149]. */
+  readonly ordered?: boolean;
   /** The coloured symbols that were paid to play it. */
   readonly paid?: readonly string[];
   readonly item?: Item;

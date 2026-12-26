@@ -202,3 +202,34 @@ test("Yggdrasil does not save its player from their own cards, or from lost life
   u.do(u.g.do({ type: "life", player: 0, change: -300 }));
   assert.equal(u.g.table.life[0], 0);
 });
+
+const CHARLOTTE = "Dark Charlotte, Alternative";
+
+test("Dark Charlotte is bigger for each Dark Sphere you control", () => {
+  const t = new Table(CARDS, { field: [CHARLOTTE, "Sphere", "Sphere"] }, { field: ["Sphere"] });
+  assert.deepEqual(t.size(CHARLOTTE), [700, 700]);
+});
+
+test("Dark Charlotte plays Excalibur Fallen for nothing, given five keyword abilities", () => {
+  const start = (...more: string[]) => new Table(CARDS,
+    { field: [CHARLOTTE, ...more], deck: ["Excalibur Fallen", ...Array(9).fill("Small")] },
+    { field: ["Big"] });
+  const t = start("Teacher").turns(1, "battle", "attack player", "yes", "card:Excalibur Fallen", "card:Big");
+  assert.deepEqual([t.names("field", 1), t.names("graveyard", 0)], [[], ["Excalibur Fallen"]]);
+  assert.throws(() => start().turns(1, "battle", "attack player", "yes"), /never came up/);
+  const no = start("Teacher").turns(1, "battle", "attack player", "yes");
+  assert.deepEqual(no.names("field", 1), ["Big"]);
+});
+
+test("Dark Charlotte is swift and safe from light only while ordered", () => {
+  // It arrives on turn 1, the turn that is played.
+  const field = (ordered: boolean) => ({ field: [[CHARLOTTE, { ordered, arrived: 1 }]] as const });
+  const swift = (o: boolean) => new Table(CARDS, field(o)).turns(1, "battle", CHARLOTTE);
+  assert.equal(swift(true).g.table.life[1], 3700);
+  assert.throws(() => swift(false), /never came up/);
+  const bolt = (o: boolean, name: string) =>
+    new Table(CARDS, { hand: [name], stones: 1 }, field(o)).turns(1, `play:${name}`);
+  assert.throws(() => bolt(true, "Light Bolt"), /never came up/);
+  assert.deepEqual(bolt(false, "Light Bolt").names("field"), []);
+  assert.deepEqual(bolt(true, "Fire Bolt").names("field"), []);
+});

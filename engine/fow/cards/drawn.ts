@@ -2,12 +2,12 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, asRuler, bane, banishThis, barrier, buried, cancel, cannotChase, card, chant,
-  choose, copyToField, drain, draw, enter, enterPaid, field, flying, inGraveyard, isChant,
-  isJRuler, isResonator, itself, jRulers, lasting, lifeForX, limit, limitCounters, may, mine,
-  pays, pierce, precision, prevent, quickcast, removeCounter, ruler, search, shuffle, solo, spell,
-  surviveOnce, target, toField, toHand, totalCost, type Event, type Face, type Id, yours,
-  yourTurn,
+  activate, adjust, asRuler, attacks, bane, banishThis, barrier, buried, cancel, cannotChase,
+  card, chant, choose, copyToField, drain, draw, enter, enterPaid, field, flying, inGraveyard,
+  isChant, isJRuler, isResonator, itself, jRulers, keywords, lasting, lifeForX, limit,
+  limitCounters, may, mine, pays, pierce, playFree, precision, prevent, quickcast, removeCounter,
+  revolution, ruler, search, shuffle, solo, spell, surviveOnce, swiftness, target, toField,
+  toHand, totalCost, type Event, type Face, type Id, yours, yourTurn,
 } from "../effects.ts";
 
 export const drawn = {
@@ -85,4 +85,14 @@ export const drawn = {
       ];
     })),
   ]),
+
+  "Dark Charlotte, Alternative": card(
+    adjust(itself, (s) => 200 * mine(s, (f) => f.races.includes("Dark Sphere")).length),
+    attacks({ run: function* (c) {
+      if (keywords(c.g.face(c.self)) < 5 || !(yield* may(c, "search for Excalibur Fallen"))) return;
+      for (const id of yield* search(c, (f) => f.name === "Excalibur Fallen")) yield* playFree(c, id);
+      yield* shuffle(c);
+    } }),
+    ...revolution(swiftness, ...barrier((f) => f.attributes.includes("W"))),
+  ),
 };

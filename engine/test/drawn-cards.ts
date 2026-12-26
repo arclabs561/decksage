@@ -2,6 +2,9 @@
 // attributes are real, because the programs ask about them.
 
 import { drawn } from "../fow/cards/drawn.ts";
+import {
+  card, chant, destroy, firstStrike, flying, isResonator, pierce, precision, resonator as aResonator, target,
+} from "../fow/effects.ts";
 import type { Entry } from "../fow/rules.ts";
 import type { Facts } from "../fow/types.ts";
 import { chantCard, facts, resonator, vanilla } from "./table.ts";
@@ -17,6 +20,7 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
     "Riven Emotion: Compassion and Indifference", 400, 400,
     { cost: "{W}{R}{U}{G}{B}", attributes: ["W", "R", "U", "G", "B"] }),
   "Yggdrasil, the World Tree": facts({ name: "Yggdrasil, the World Tree", types: ["Ruler"] }),
+  "Dark Charlotte, Alternative": resonator("Dark Charlotte, Alternative", 300, 300),
 };
 
 export const CARDS: [string, Entry][] = [
@@ -31,4 +35,20 @@ export const CARDS: [string, Entry][] = [
     { name: "Cthulhu Lord", types: ["J-Ruler"], races: ["Cthulhu"], atk: 500, def: 500 }))],
   ["Avatar", vanilla(resonator("Avatar of the Seven Lands, Alice", 100, 100))],
   ["Blade", vanilla(facts({ name: "Blade of the Seven Lands, Excalibur X", types: ["Regalia"], cost: "{1}" }))],
+  ["Sphere", vanilla(facts({ name: "Sphere", types: ["Addition:Field"], races: ["Dark Sphere"] }))],
+  // Not what the real one does.
+  ["Excalibur Fallen", {
+    facts: chantCard("Excalibur Fallen", "{9}"),
+    program: chant({ targets: [aResonator()], run: function* (c) { yield* destroy(c, target(c)); } }),
+  }],
+  ["Teacher", { facts: facts({ name: "Teacher", types: ["Addition:Field"] }), program: card({
+    kind: "static",
+    layer: "abilities",
+    affects: (_, __, f) => isResonator(f),
+    change: (_, f) => ({ ...f, abilities: [...f.abilities, flying, pierce, precision, firstStrike] }),
+  }) }],
+  ["Light Bolt", {
+    facts: chantCard("Light Bolt", "{1}", { attributes: ["W"] }),
+    program: chant({ targets: [aResonator()], run: function* (c) { yield* destroy(c, target(c)); } }),
+  }],
 ];

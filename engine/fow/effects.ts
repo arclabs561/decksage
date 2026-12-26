@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { card as option, controlled, offer, yes } from "./play.ts";
+import { card as option, controlled, offer, play, yes } from "./play.ts";
 import { has, isJResonator, isJRuler, isResonator, isSolo, totalCost } from "./rules.ts";
 import type {
   Ability, Act, Aim, Event, EventOf, Face, Forbid, Id, Own, Play, Player, Price, Program, Ref, Replace,
@@ -115,13 +115,25 @@ export const cannotChase = (when: (s: Scope) => boolean = () => true): Ability =
 export const lifeForX = (each: number, most: number): Ability =>
   ({ kind: "life for X", each, most: most / each });
 
-/** Text the card has only while its controller has a single ruler [1308]. */
-export const solo = (...abilities: readonly Ability[]): Static => ({
+/** Text the card has only while something is so. */
+const textWhile = (when: (s: Scope) => boolean, abilities: readonly Ability[]): Static => ({
   kind: "static",
   layer: "grant",
-  affects: (s, id) => id === s.self && isSolo(s.g, s.you),
+  affects: (s, id) => id === s.self && when(s),
   change: (_, face) => ({ ...face, abilities: [...face.abilities, ...abilities] }),
 });
+
+/** While its controller has a single ruler [1308]. */
+export const solo = (...abilities: readonly Ability[]): Static =>
+  textWhile((s) => isSolo(s.g, s.you), abilities);
+/** While it is ordered [1149]. */
+export const revolution = (...abilities: readonly Ability[]): readonly Ability[] => [
+  keyword("Revolution"), textWhile((s) => s.g.thing(s.self)!.state.ordered === true, abilities),
+];
+
+/** How many different keyword abilities it has [1102]. */
+export const keywords = (f: Face): number =>
+  new Set(f.abilities.flatMap((a) => (a.kind === "keyword" ? [a.name] : []))).size;
 
 export const judgment = (cost: string): Ability => ({ kind: "judgment", cost });
 export const awakening = (cost: string): Ability => ({ kind: "awakening", cost });
@@ -170,6 +182,12 @@ export const buried = (script: Script): Trigger => ({
   script,
   when: (s, e) =>
     e.type === "move" && e.id === s.self && e.to === "graveyard" && s.g.known(s.self).zone === "field",
+});
+
+export const attacks = (script: Script): Trigger => ({
+  kind: "trigger",
+  script,
+  when: (s, e) => e.type === "attack" && e.id === s.self,
 });
 
 /** Raises or lowers ATK and DEF for as long as the card is there. */
@@ -290,6 +308,13 @@ export function* toHand(c: At, ids: readonly Id[]): Play {
 /** Puts cards into the field under your control, which is not playing them [1041]. */
 export function* toField(c: At, ids: readonly Id[]): Play {
   yield* c.g.do(...ids.map((id) => ({ type: "move", id, to: "field", as: c.you }) as const));
+}
+
+/** Plays a card for nothing as part of an effect, if it can be played [906.2]. */
+export function* playFree(c: At, id: Id): Play<boolean> {
+  if (!c.g.allows({ type: "play", id, player: c.you })) return false;
+  const from = c.g.thing(id)!.zone as Zone;
+  return yield* c.g.attempt(() => play(c.g, c.you, id, from, true));
 }
 
 /** Puts a token into the field that is a copy of this card, choices included [1017.2]. */
