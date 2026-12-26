@@ -148,3 +148,34 @@ test("a token costs nothing, and is gone once it leaves the field", () => {
   t.do(t.g.do({ type: "destroy", id: token }));
   assert.deepEqual([t.names("field"), t.names("graveyard")], [[TINDALOS], []]);
 });
+
+const RIVEN = "Riven Emotion: Compassion and Indifference";
+
+test("Riven Emotion stops damage by cards without all five colours until your next main phase", () => {
+  const t = new Table(CARDS, { hand: [RIVEN], stones: 5, field: ["Small"] }).turns(1, "play");
+  t.hit("Small", "p1", 100);
+  assert.deepEqual(t.g.table.life, [4000, 4000]);
+  t.hit(RIVEN, "p1", 100);
+  assert.equal(t.g.table.life[1], 3900);
+  t.turns(1);
+  t.hit("Small", "p1", 100);
+  assert.equal(t.g.table.life[1], 3900);
+  t.turns(1);
+  t.hit("Small", "p1", 100);
+  assert.equal(t.g.table.life[1], 3800);
+});
+
+test("Riven Emotion may return another card, and only if it was played", () => {
+  const start = (field: string[]) => new Table(CARDS, { hand: [RIVEN], stones: 5 }, { field });
+  assert.deepEqual(start(["Big"]).turns(1, "play").names("field", 1), ["Big"]);
+  const t = start(["Big", "Alvarez, the Demon Castle"]).turns(1, "play", "Alvarez, the Demon Castle");
+  assert.deepEqual([t.names("field", 1), t.names("hand", 1)], [["Big"], ["Alvarez, the Demon Castle"]]);
+  const put = new Table(CARDS, { hand: [RIVEN], field: ["Small"] });
+  put.do(put.g.do({ type: "move", id: put.find(RIVEN, "hand"), to: "field" }));
+  assert.equal(put.g.anyFired, false);
+});
+
+test("Riven Emotion's player gains the life it takes", () => {
+  const t = new Table(CARDS, { field: [[RIVEN, { arrived: 0 }]], life: 1000 }).turns(1, "battle", RIVEN);
+  assert.deepEqual(t.g.table.life, [1400, 3600]);
+});

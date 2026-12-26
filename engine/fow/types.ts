@@ -70,6 +70,8 @@ export interface State {
   /** What was chosen for {X} when it was played. */
   readonly x?: number;
   readonly token?: boolean;
+  /** The coloured symbols that were paid to play it. */
+  readonly paid?: readonly string[];
   readonly item?: Item;
 }
 
@@ -83,6 +85,7 @@ export interface Item {
   readonly mode: number;
   readonly x: number;
   readonly awakened: boolean;
+  readonly paid?: readonly string[];
   readonly from: Zone | null;
   readonly event: Event | null;
 }

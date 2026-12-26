@@ -13,6 +13,9 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
   "Prideful Mage": resonator("Prideful Mage", 100, 100),
   "Starving Dragon": resonator("Starving Dragon", 1000, 1000),
   "Angled Fires of Tindalos": resonator("Angled Fires of Tindalos", 0, 0, { cost: "{B}{X}" }),
+  "Riven Emotion: Compassion and Indifference": resonator(
+    "Riven Emotion: Compassion and Indifference", 400, 400,
+    { cost: "{W}{R}{U}{G}{B}", attributes: ["W", "R", "U", "G", "B"] }),
 };
 
 export const CARDS: [string, Entry][] = [

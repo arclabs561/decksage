@@ -50,6 +50,7 @@ export function* turn(g: Game): Play {
     yield* g.do(...rested.map((id) => ({ type: "recover", id }) as const));
   }
   yield* phase(g, "main");
+  yield* g.do({ type: "expire", until: `main ${me}` });
   while ((yield* priority(g, true)) === "battle") yield* battle(g);
 
   yield* phase(g, "end");
@@ -185,8 +186,8 @@ function* resolve(g: Game, id: Id): Play {
   if (item.what !== "spell") yield* g.do({ type: "fade", id });
   else if (item.script) yield* g.do({ type: "move", id, to: "graveyard" });
   else {
-    const { awakened, x } = item;
-    yield* g.do({ type: "move", id, to: "field", as: you, state: { awakened, x } });
+    const { awakened, x, paid = [] } = item;
+    yield* g.do({ type: "move", id, to: "field", as: you, state: { awakened, x, paid } });
   }
 }
 
@@ -396,7 +397,7 @@ function* play(g: Game, player: Player, id: Id, from: Zone): Play<boolean> {
     : { mode: 0, targets: [] };
   if (!chosen || !(yield* payWithLife(g, player, spell, cost, x))) return false;
   const item: Item = {
-    what: "spell", script, source: spell, x, awakened, from, event: null, ...chosen,
+    what: "spell", script, source: spell, x, awakened, from, event: null, paid: cost.colours, ...chosen,
   };
   return (yield* g.do({ type: "chase", source: spell, player, item })).length > 0;
 }

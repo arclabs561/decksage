@@ -48,6 +48,18 @@ export const remnant: readonly Ability[] = [
   },
 ];
 
+/** Whatever damage this deals, you gain that much life [1135]. */
+export const drain: readonly Ability[] = [
+  keyword("Drain"),
+  {
+    kind: "trigger",
+    when: (s, e) => e.type === "damage" && e.source === s.self,
+    script: { run: function* (c) {
+      yield* c.g.do({ type: "life", player: c.you, change: (c.event as EventOf<"damage">).amount });
+    } },
+  },
+];
+
 /** Whatever this card damages in the field is destroyed [1138]. */
 export const bane: readonly Ability[] = [
   keyword("Bane"),
@@ -144,6 +156,10 @@ export const enter = (
   when: (s, e) => e.type === "move" && e.to === "field" && e.now === s.self && when(s, e),
 });
 
+/** When the card enters the field, if these colours were spent to play it. */
+export const enterPaid = (colours: readonly string[], script: Script): Trigger =>
+  enter(script, (s) => colours.every((x) => s.g.thing(s.self)!.state.paid?.includes(x)));
+
 /** When the card enters the field after its [Awakening] cost was paid [1110]. */
 export const awakened = (script: Script): Trigger =>
   enter(script, (s) => s.g.thing(s.self)!.state.awakened === true);
@@ -185,6 +201,10 @@ export const instead = <K extends Event["type"]>(
   when: (s, e) => e.type === type && when(s, e as EventOf<K>),
   instead: (s, e) => edit(s, e as EventOf<K>),
 });
+
+/** Stops damage that would be dealt, all of it [1018]. */
+export const prevent = (when: (s: Scope, e: EventOf<"damage">) => boolean): Replace =>
+  instead("damage", when, function* () { return []; }, "prevent");
 
 // Things to aim at -----------------------------------------------------------
 
@@ -295,18 +315,24 @@ export function* shuffle(c: At): Play {
   yield* c.g.do({ type: "shuffle", zone: "deck", player: c.you });
 }
 
+type Until = "turn" | "your next main phase";
+/** Has an effect go on for a while, whatever becomes of this card. */
+export function* lasting(c: At, until: Until, ability: Static | Replace | Forbid | Trigger): Play {
+  const end = until === "turn" ? until : `main ${c.you}`;
+  yield* c.g.do({ type: "lasting", effect: { ability, source: c.self, you: c.you, until: end } });
+}
+
 /** Changes what these cards are until end of turn. */
 export function* untilEndOfTurn(
   c: At, ids: readonly Id[], layer: string, change: (face: Face) => Partial<Face>,
 ): Play {
   if (!ids.length) return;
-  const ability: Static = {
+  yield* lasting(c, "turn", {
     kind: "static",
     layer,
     affects: (_, id) => ids.includes(id),
     change: (_, face) => ({ ...face, ...change(face) }),
-  };
-  yield* c.g.do({ type: "lasting", effect: { ability, source: c.self, you: c.you, until: "turn" } });
+  });
 }
 
 export const gain = (...abilities: readonly Ability[]) => (face: Face): Partial<Face> => ({

@@ -2,10 +2,11 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, bane, banishThis, barrier, buried, cancel, cannotChase, card, chant,
-  copyToField, draw, enter, flying, inGraveyard, isChant, isJRuler, isResonator, itself, jRulers,
-  lifeForX, limit, limitCounters, mine, pays, pierce, quickcast, removeCounter, search, shuffle,
-  solo, spell, target, toField, toHand, totalCost, type Face, yours, yourTurn,
+  activate, adjust, bane, banishThis, barrier, buried, cancel, cannotChase, card, chant, choose,
+  copyToField, drain, draw, enter, enterPaid, field, flying, inGraveyard, isChant, isJRuler,
+  isResonator, itself, jRulers, lasting, lifeForX, limit, limitCounters, mine, pays, pierce,
+  precision, prevent, quickcast, removeCounter, search, shuffle, solo, spell, target, toField,
+  toHand, totalCost, type Face, yours, yourTurn,
 } from "../effects.ts";
 
 export const drawn = {
@@ -56,5 +57,17 @@ export const drawn = {
     solo(activate("Ultraterrestrial Fire", {
       will: "{U}", price: removeCounter("limit"), when: yourTurn, once: "Ultraterrestrial Fire",
     }, { run: (c) => copyToField(c, c.self, { counters: { limit: limitCounters(c) } }) })),
+  ),
+
+  "Riven Emotion: Compassion and Indifference": card(
+    precision,
+    ...drain,
+    enterPaid(["W", "R"], { run: (c) => lasting(c, "your next main phase",
+      prevent((s, e) => s.g.face(e.source).attributes.length !== 5)) }),
+    enterPaid(["U", "G"], { run: function* (c) {
+      const others = field(c, (f, id) => id !== c.self &&
+        f.types.some((t) => t === "Resonator" || t === "Regalia" || t.startsWith("Addition")));
+      yield* toHand(c, yield* choose(c, "return to hand", others, 0, 1));
+    } }),
   ),
 };
