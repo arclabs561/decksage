@@ -2,12 +2,10 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, canSummon, changePosition, choose, destroy, destroyedIfTargeted,
-  discardAtRandom, equipOnly, faceUp, forbid, grants, grave, inGrave, isMonster,
-  justNow, link, linked,
-  monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
-  spellOrTrap, stays, summon,
-  target, then, until, whose, yours,
+  attach, banish, banishThis, canSummon, change, changePosition, choose, destroy, destroyedIfTargeted,
+  discardAtRandom, equipOnly, faceUp, forbid, grants, grave, inGrave, instead,
+  isMonster, justNow, link, linked, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  spellOrTrap, stays, summon, synchro, target, theirDoing, then, until, whose, yours,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
 
@@ -18,6 +16,12 @@ const otherMyutants = (s: Scope, instead: Id): Id[] =>
     return isMonster(face) && named(face, "Myutant") && face.level === 8 &&
       face.attribute !== printed(s.g, instead).attribute;
   });
+
+const isChaosSynchro = (s: Scope, id: Id): boolean => {
+  const face = printed(s.g, id);
+  return face.kinds.includes("Synchro") && named(face, "Chaos") && face.name !== "Chaos Archfiend" &&
+    canSummon(s, id);
+};
 
 export const drawn = {
   "Xyz Bento": once(
@@ -113,4 +117,31 @@ export const drawn = {
     grants((s, _, id) => id === linked(s), { kind: "tribute", worth: 2 }),
     then("move", (s, e) => e.id === s.self, (c) => destroy(c, [linked(c) ?? -1])),
   ),
+
+  "Chaos Archfiend": [
+    synchro((_, f) => f.attribute === "LIGHT", (_, f) => f.attribute === "DARK"),
+    change("adjust", (s, _, id) => id === s.self && s.g.table.banished === s.g.table.turn,
+      (_, f) => ({ atk: (f.atk ?? 0) + 2000 })),
+    { kind: "attacks all" },
+    instead("destroy",
+      (s, e) => {
+        const { attacker, target: against } = s.g.table.battle ?? {};
+        return e.battle === true && e.id !== s.self && [attacker, against].includes(s.self) &&
+          [attacker, against].includes(e.id);
+      },
+      function* (_, e) {
+        return [{ ...e, to: "banished" }];
+      }),
+    on("move",
+      (s, e) => e.id === s.self && theirDoing(s, e) && s.g.known(e.id).owner === s.you,
+      {
+        once: "name",
+        if: (s) => s.g.zone("extra", s.you).some((id) => isChaosSynchro(s, id)),
+        run: function* (c) {
+          const there = c.g.zone("extra", c.you).filter((id) => isChaosSynchro(c, id));
+          for (const id of yield* choose(c, "summon", there)) yield* summon(c, id);
+        },
+      },
+      { optional: true }),
+  ],
 } satisfies Record<string, Program>;

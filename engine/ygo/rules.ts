@@ -18,6 +18,10 @@ export const isMonster = (f: Facts): boolean => f.kinds.includes("Monster");
 export const isSpell = (f: Facts): boolean => f.kinds.includes("Spell");
 export const isTrap = (f: Facts): boolean => f.kinds.includes("Trap");
 
+/** Whether a card starts in the extra deck. */
+export const isExtra = (f: Facts): boolean =>
+  ["Fusion", "Synchro", "Xyz"].some((kind) => f.kinds.includes(kind));
+
 export const onField = (zone: string | undefined): boolean => zone === "monster" || zone === "spell";
 
 export const controlled = (g: Game, player: Player, zone: Zone): Id[] =>
@@ -68,7 +72,8 @@ export function rulebook(library: Library): Rulebook {
         case "destroy":
           return !onField(g.thing(e.id)?.zone);
         case "summon":
-          return !g.thing(e.id) || controlled(g, e.as, "monster").length >= ROOM;
+          return !g.thing(e.id) || controlled(g, e.as, "monster").length >= ROOM ||
+            (g.thing(e.id)!.zone !== "extra" && !g.thing(e.id)!.state.proper && isExtra(printed(g, e.id)));
         case "flip":
         case "open":
           return !g.thing(e.id)?.state.down;
@@ -119,13 +124,27 @@ export function rulebook(library: Library): Rulebook {
       forget: { commit: (w) => w.table({ recent: [] }) },
       move: {
         commit: (w, e, g) => {
-          const from = g.thing(e.id)!.zone as Zone;
+          const { zone, state: { proper } } = g.thing(e.id)!;
+          const from = zone as Zone;
           const controller = e.as ?? g.thing(e.id)!.owner;
-          const state: State = onField(e.to)
-            ? { arrived: g.table.turn, home: controller, came: { how: e.summon, from }, ...e.state }
-            : e.state ?? {};
+          const made = e.summon === "synchro" || e.summon === "xyz";
+          const state: State = {
+            ...(onField(e.to)
+              ? { arrived: g.table.turn, home: controller, came: { how: e.summon, from } }
+              : {}),
+            ...(made || (proper && (onField(e.to) || e.to === "grave" || e.to === "banished"))
+              ? { proper: true } : {}),
+            ...e.state,
+          };
           const how = { controller, ...(e.at ? { at: e.at } : {}) };
-          return { ...e, from, now: w.move(e.id, e.to, state, how) };
+          const now = w.move(e.id, e.to, state, how);
+          if (e.to === "banished") w.table({ banished: g.table.turn });
+          if (e.summon === "xyz") {
+            for (const m of g.all("material")) {
+              if (g.thing(m)!.state.linked === e.id) w.state(m, { linked: now });
+            }
+          }
+          return { ...e, from, now };
         },
       },
       draw: {
@@ -136,6 +155,7 @@ export function rulebook(library: Library): Rulebook {
             : [{ type: "move", id: top, to: "hand" }];
         },
       },
+      cause: { commit: (w, e) => w.table({ cause: e.by }) },
       lose: {
         commit: (w, e, g) =>
           w.table({ lost: [...g.table.lost, { player: e.player, reason: e.reason }] }),
@@ -188,11 +208,21 @@ export function rulebook(library: Library): Rulebook {
       fade: { commit: (w, e) => w.remove(e.id) },
       attack: {
         commit: (w, e, g) => {
-          w.state(e.id, { attacked: g.table.turn });
+          const { turn } = g.table;
+          const { attacked } = g.thing(e.id)!.state;
+          const before = attacked?.turn === turn ? attacked.targets : [];
+          w.state(e.id, { attacked: { turn, targets: [...before, e.target] } });
           w.table({ battle: { attacker: e.id, target: e.target } });
         },
       },
-      aim: { commit: (w, e, g) => w.table({ battle: { ...g.table.battle!, target: e.target } }) },
+      aim: {
+        commit: (w, e, g) => {
+          const battle = g.table.battle!;
+          const { turn, targets } = g.thing(battle.attacker)!.state.attacked!;
+          w.state(battle.attacker, { attacked: { turn, targets: [...targets.slice(0, -1), e.target] } });
+          w.table({ battle: { ...battle, target: e.target } });
+        },
+      },
       "damage step": {},
       fought: { commit: (w, _, g) => w.table({ battle: { ...g.table.battle!, fought: true } }) },
       "battle over": {

@@ -33,7 +33,7 @@ export function newGame(match: Match): Duel {
   if (refused.length) throw new Error(`no program for: ${refused.join("; ")}`);
   return new Game<Ygo>(rulebook(match.library), {
     turn: 0, active: match.arranged?.first ?? 0, phase: "draw", moment: "open",
-    life: [8000, 8000], attempt: null, battle: null, lost: [], spent: [], recent: [],
+    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, lost: [], spent: [], recent: [],
   }, match.seed);
 }
 
@@ -83,6 +83,7 @@ export function observe(g: Duel, player: Player): Record<string, unknown> {
   return {
     turn: turns, phase, myTurn: active === player, battle,
     hand: g.zone("hand", player).map(show),
+    extra: g.zone("extra", player).map(show),
     me: side(player),
     opponent: side(other(player)),
     chain: g.all("chain").map((id) => {

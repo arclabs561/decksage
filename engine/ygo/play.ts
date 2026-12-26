@@ -5,7 +5,7 @@ import {
   ROOM, controlled, isMonster, isSpell, isTrap, onField, printed,
 } from "./rules.ts";
 import type {
-  Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Moment, Phase, Play, Player, Position,
+  Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
   Scope, Speed, Target,
 } from "./types.ts";
 import { other } from "./types.ts";
@@ -117,9 +117,19 @@ function* settle(g: Game): Play<Fired[]> {
     if (!done.length && !g.anyFired) return waiting;
     for (const f of g.takeFired()) {
       if (!f.ability.quiet) waiting.push(f);
-      else yield* f.ability.effect.run({ g, self: f.source, you: f.you, event: f.event, targets: [] });
+      else {
+        const act: Act = { g, self: f.source, you: f.you, event: f.event, targets: [] };
+        yield* carryOut(act, f.ability.effect);
+      }
     }
   }
+}
+
+function* carryOut(act: Act, effect: Effect): Play {
+  const { g, self: id, you: player } = act;
+  yield* g.do({ type: "cause", by: { id, player } });
+  yield* effect.run(act);
+  yield* g.do({ type: "cause", by: null });
 }
 
 /** What the rules put right on their own. */
@@ -136,7 +146,8 @@ function broken(g: Game): Event[] {
     fixes.push(room ? { type: "control", id, player } : { type: "move", id, to: "grave", how: "rule" });
   }
   for (const id of g.all("material")) {
-    if (g.thing(g.thing(id)!.state.linked!)?.zone === "monster") continue;
+    const { linked } = g.thing(id)!.state;
+    if (g.thing(linked!)?.zone === "monster" || linked === g.table.attempt?.id) continue;
     fixes.push({ type: "move", id, to: "grave", how: "rule" });
   }
   for (const id of g.all("spell")) {
@@ -221,7 +232,7 @@ function* resolve(g: Game, item: Item, you: Player): Play {
   const s: Scope = { g, self, you };
   const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
   const act: Act = { ...s, event: item.event, targets };
-  yield* item.effect.run(act);
+  yield* carryOut(act, item.effect);
 }
 
 // Activating -----------------------------------------------------------------
@@ -393,7 +404,7 @@ function available(g: Game, me: Player): Action[] {
   }
   for (const id of mine) {
     const { down, pos, arrived, turned, attacked } = g.thing(id)!.state;
-    if ([arrived, turned, attacked].includes(turn)) continue;
+    if ([arrived, turned, attacked?.turn].includes(turn)) continue;
     if (!down) {
       const to: Position = pos === "attack" ? "defence" : "attack";
       add(`to ${to}`, id, plain(() => g.do({ type: "turn over", id, pos: to })));
@@ -402,6 +413,7 @@ function available(g: Game, me: Player): Action[] {
         { type: "flip", id, pos: "attack", summon: true }));
     }
   }
+  for (const { id, how, sets } of makeable(g, me)) add(how, id, () => make(g, me, id, how, sets));
   for (const use of uses(g, me)) {
     if (usable(g, me, use)) add("activate", use.id, plain(() => activate(g, me, use)));
   }
@@ -419,6 +431,32 @@ function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: num
     yield* g.do(...paid.map((t) => ({ type: "move", id: t, to: "grave", how: "tribute" }) as const));
   }
   const pos = how === "set" ? "defence" : "attack";
+  return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos });
+}
+
+interface Makeable {
+  readonly id: Id;
+  readonly how: Made;
+  /** Each of these is enough to summon it. */
+  readonly sets: readonly (readonly Id[])[];
+}
+
+/** What this player could summon from the extra deck with the monsters they have. */
+const makeable = (g: Game, you: Player): Makeable[] =>
+  g.zone("extra", you).flatMap((id) => (g.face(id).abilities as readonly Ability[]).flatMap((a) => {
+    if (a.kind !== "made" || !g.allows({ type: "attempt", id, how: a.how, player: you })) return [];
+    const sets = a.sets({ g, self: id, you });
+    return sets.length ? [{ id, how: a.how, sets }] : [];
+  }));
+
+function* make(g: Game, me: Player, id: Id, how: Made, sets: Makeable["sets"]): Play<Fired[]> {
+  const options = sets.map((set) =>
+    ({ kind: "materials", label: set.map((m) => g.face(m).name).join(" + "), data: { ids: set } }));
+  const used = sets[sets.length > 1 ? (yield* pick(me, "materials", options))[0]! : 0]!;
+  const pos = yield* position(me);
+  yield* g.do(...used.map((m): Event => how === "xyz"
+    ? { type: "move", id: m, to: "material", state: { linked: id } }
+    : { type: "move", id: m, to: "grave", how: "material" }));
   return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos });
 }
 
@@ -446,10 +484,17 @@ const fights = (g: Game, id: Id): boolean => {
 
 const foes = (g: Game): Id[] => controlled(g, other(g.table.active), "monster");
 
-/** Everything this monster could attack. `null` is the other player. */
-const aims = (g: Game, id: Id): (Id | null)[] => {
-  const there: (Id | null)[] = foes(g);
-  if (!there.length || g.face(id).abilities.some((a) => a.kind === "direct")) there.push(null);
+const has = (g: Game, id: Id, kind: Ability["kind"]): boolean =>
+  g.face(id).abilities.some((a) => a.kind === kind);
+
+/** Everything this monster could attack, or turn its present attack to. `null` is the other player. */
+const aims = (g: Game, id: Id, again = false): (Id | null)[] => {
+  const { attacked } = g.thing(id)!.state;
+  const targets = attacked?.turn === g.table.turn ? attacked.targets : [];
+  const before = again ? targets.slice(0, -1) : targets;
+  if (before.length && (before.includes(null) || !has(g, id, "attacks all"))) return [];
+  const there: (Id | null)[] = foes(g).filter((f) => !before.includes(f));
+  if (!before.length && (!there.length || has(g, id, "direct"))) there.push(null);
   return there.filter((target) => g.allows({ type: "attack", id, target }));
 };
 
@@ -459,7 +504,7 @@ function* battlePhase(g: Game): Play {
   const me = g.table.active;
   for (;;) {
     const choices = controlled(g, me, "monster")
-      .filter((id) => fights(g, id) && g.thing(id)!.state.attacked !== g.table.turn)
+      .filter((id) => fights(g, id))
       .flatMap((id) => aims(g, id).map((target) => ({ id, target })));
     if (!choices.length) break;
     const options = choices.map(({ id, target }) => aimed(g, me, id, target));
@@ -487,7 +532,7 @@ function* attack(g: Game, id: Id, target: Id | null): Play {
   const now = foes(g);
   if (now.length !== before.length || now.some((f) => !before.includes(f))) {
     // The other side's monsters changed, so the attack is chosen again.
-    const again = aims(g, id);
+    const again = aims(g, id, true);
     const stop = { kind: "stop", label: "do not attack", data: {} };
     const options = [...again.map((t) => aimed(g, g.table.active, id, t)), stop];
     const [at] = yield* pick(g.table.active, "attack again", options);

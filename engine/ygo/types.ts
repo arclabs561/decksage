@@ -49,7 +49,8 @@ export interface State {
   readonly arrived?: number;
   /** The turn its position last changed. */
   readonly turned?: number;
-  readonly attacked?: number;
+  /** What it attacked, on the last turn it did. `null` is the other player. */
+  readonly attacked?: { readonly turn: number; readonly targets: readonly (Id | null)[] };
   /** How it came to the monster zone, and from where. */
   readonly came?: { readonly how: How | undefined; readonly from: Zone };
   /** Who has it when nobody claims it. */
@@ -58,6 +59,8 @@ export interface State {
   readonly linked?: Id;
   /** Lost its battle, and leaves at the end of the damage step. */
   readonly doomed?: boolean;
+  /** Came from the extra deck in its own way, so effects can bring it back later. */
+  readonly proper?: boolean;
   readonly item?: Item;
 }
 
@@ -76,7 +79,9 @@ export interface Item {
 }
 
 export type Speed = 1 | 2 | 3;
-export type How = "normal" | "set" | "flip" | "special";
+/** The ways to summon a monster from the extra deck with others as material. */
+export type Made = "synchro" | "xyz";
+export type How = "normal" | "set" | "flip" | "special" | Made;
 export type Phase = "draw" | "standby" | "main 1" | "battle" | "main 2" | "end";
 
 /** Which sort of response is open: any, only to a summon, or part of a damage step. */
@@ -104,6 +109,10 @@ export interface Table {
   readonly life: readonly [number, number];
   readonly attempt: Attempt | null;
   readonly battle: Battle | null;
+  /** Whose effect is being carried out. */
+  readonly cause: { readonly id: Id; readonly player: Player } | null;
+  /** The last turn on which a card was banished. */
+  readonly banished: number;
   readonly lost: readonly { player: Player; reason: string }[];
   /** Things that can be done once a turn, and have been. */
   readonly spent: readonly string[];
@@ -123,11 +132,12 @@ export type Event =
   | { type: "moment"; name: Moment }
   | { type: "forget" }
   | {
-      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "rule";
+      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule";
       as?: Player; at?: "top" | "bottom"; state?: State; summon?: How; battle?: boolean;
       from?: Zone; now?: Id;
     }
   | { type: "draw"; player: Player }
+  | { type: "cause"; by: Table["cause"] }
   | { type: "lose"; player: Player; reason: string }
   | { type: "destroy"; id: Id; battle?: boolean; to?: Zone }
   | { type: "doom"; id: Id }
@@ -205,6 +215,10 @@ export type Own =
   | { readonly kind: "equip"; readonly to?: Target }
   /** Can attack the other player past their monsters. */
   | { readonly kind: "direct" }
+  /** Can attack each of the other player's monsters once. */
+  | { readonly kind: "attacks all" }
+  /** Can be summoned from the extra deck, with any one of these sets of monsters. */
+  | { readonly kind: "made"; readonly how: Made; sets(s: Scope): readonly (readonly Id[])[] }
   /** Can count as this many monsters when it is tributed for a summon. */
   | { readonly kind: "tribute"; readonly worth: number };
 

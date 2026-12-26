@@ -2,8 +2,9 @@
 // are stood in for by made-up ones.
 
 import { drawn } from "../ygo/cards/drawn.ts";
-import { change, discardThis, monster as anyMonster, once } from "../ygo/effects.ts";
+import { change, monster as anyMonster, once } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
+import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
 import { LIBRARY, monster, spell, trap } from "./ygo-table.ts";
 
@@ -13,6 +14,7 @@ const FACTS: readonly Facts[] = [
   trap("Xyz Bento"),
   spell("Myutant Blast", "Equip"),
   monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
+  monster("Chaos Archfiend", 8, 3000, 2000, "Synchro", "Effect"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 export const CARDS = new Map<string, Entry>([
@@ -34,13 +36,14 @@ export const CARDS = new Map<string, Entry>([
   plain(monster("Myutant Dark Too", 8, 2100, 2000)),
   plain({ ...monster("Myutant Light", 8, 2200, 2000), attribute: "LIGHT" }),
   plain(monster("Myutant Small", 4, 500, 500)),
+  plain({ ...monster("Light Tuner", 4, 900, 900, "Tuner"), attribute: "LIGHT" }),
+  plain(monster("Dark Tuner", 4, 900, 900, "Tuner")),
+  plain(monster("Some Chaos Synchro", 8, 2700, 2000, "Synchro")),
 ]);
 
 export const ALL = new Map([...LIBRARY, ...CARDS]);
-const goesToExtra = ({ facts: { kinds } }: Entry): boolean =>
-  ["Fusion", "Synchro", "Xyz"].some((k) => kinds.includes(k));
 const names = (extra: boolean): string[] =>
-  [...ALL].filter(([, entry]) => goesToExtra(entry) === extra).map(([name]) => name);
+  [...ALL].filter(([, entry]) => isExtra(entry.facts) === extra).map(([name]) => name);
 const main = names(false);
 export const ALL_DECK: Setup = {
   main: Array.from({ length: 60 }, (_, i) => main[i % main.length]!), extra: names(true),

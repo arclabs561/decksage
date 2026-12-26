@@ -3,10 +3,10 @@
 // touches the board, so other cards always get their say.
 
 import { card as option, position, yes } from "./play.ts";
-import { ROOM, controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
+import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
-  Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Play, Player, Position, Program,
-  Scope, Static, Target, Trigger, Zone,
+  Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
+  Replace, Scope, Static, Target, Trigger, Zone,
 } from "./types.ts";
 import { other } from "./types.ts";
 
@@ -66,6 +66,15 @@ export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid 
   kind: "forbid", when: (s, e) => e.type === type && when(s, e as EventOf<K>),
 });
 
+/** Has something else happen in place of an event. */
+export const instead = <K extends Event["type"]>(
+  type: K, when: When<K>, events: (s: Scope, e: EventOf<K>) => Play<readonly Event[]>,
+): Replace => ({
+  kind: "replace",
+  when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+  instead: (s, e) => events(s, e as EventOf<K>),
+});
+
 /** Changes what cards on the field are for as long as this one is there. */
 export const change = (
   layer: string,
@@ -110,6 +119,41 @@ export const destroyedIfTargeted: Trigger = then("fade",
     if (waits) yield* until(c, "battle", then("fought", () => true, (d) => destroy(d, [d.self])));
     else yield* destroy(c, [c.self]);
   });
+
+// Summons from the extra deck -------------------------------------------------
+
+const subsets = (ids: readonly Id[]): Id[][] =>
+  ids.reduce<Id[][]>((all, id) => [...all, ...all.map((set) => [...set, id])], [[]]);
+
+const made = (
+  how: Made, fits: (s: Scope, set: readonly Id[], level: number) => boolean,
+): Ability => ({
+  kind: "made",
+  how,
+  sets: (s) => {
+    const ready = field(s, s.you).filter((id) => faceUp(s, id) && levelOf(s, id) !== null);
+    return subsets(ready).filter((set) => fits(s, set, printed(s.g, s.self).level!));
+  },
+});
+
+/** A monster's level. An Xyz Monster has a rank, which is no level at all. */
+const levelOf = (s: Scope, id: Id): number | null => {
+  const { kinds, level } = s.g.face(id);
+  return kinds.includes("Xyz") ? null : level;
+};
+
+/** One Tuner and one or more others, whose levels add up to this monster's. */
+export const synchro = (tuner: Test = () => true, others: Test = () => true): Ability =>
+  made("synchro", (s, set, level) => {
+    const isTuner = (id: Id) => s.g.face(id).kinds.includes("Tuner");
+    return set.length > 1 && set.filter(isTuner).length === 1 &&
+      set.every((id) => (isTuner(id) ? tuner : others)(s, s.g.face(id), id)) &&
+      set.reduce((sum, id) => sum + levelOf(s, id)!, 0) === level;
+  });
+
+/** So many monsters whose level is this monster's rank. */
+export const xyz = (count: number): Ability =>
+  made("xyz", (s, set, rank) => set.length === count && set.every((id) => levelOf(s, id) === rank));
 
 // Targets --------------------------------------------------------------------
 
@@ -167,10 +211,14 @@ export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K
   s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
 /** Who had a card, even if it has gone. */
 export const whose = (s: Scope, id: Id): Player => s.g.known(id).controller;
+/** Whether a card moved because of the other player: by their card's effect, or in battle. */
+export const theirDoing = (s: Scope, e: EventOf<"move">): boolean => {
+  const { cause } = s.g.table;
+  return e.battle === true || (cause !== null && cause.player !== s.you);
+};
 /** Whether a card can be Special Summoned, and there is room for it. */
 export const canSummon = (s: Scope, id: Id): boolean =>
   s.g.allows({ type: "summon", id, how: "special", as: s.you, pos: "attack" });
-export const room = (s: Scope): boolean => field(s, s.you).length < ROOM;
 
 /** The chain link this card answers, if it is a spell or trap being activated. */
 export const cardActivated = (s: Scope): Id | undefined => {

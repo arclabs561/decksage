@@ -1,9 +1,9 @@
 // The ten cards the Yu-Gi-Oh! rulebook was designed against.
 
 import {
-  cardActivated, discardThis, destroy, equip, faceUp, field, flip, forbid, gainLife, inGrave,
+  canSummon, cardActivated, discardThis, destroy, equip, faceUp, field, flip, forbid, gainLife, inGrave,
   isMonster, isTrap, link, linked, monster, negateAndDestroy, negateSummon, negates, on, once,
-  onField, other, payLife, printed, room, search, sentToGrave, spellOrTrap, stays, summon,
+  onField, other, payLife, printed, search, sentToGrave, spellOrTrap, stays, summon,
   takesControl, target, then, turnUp, until, yours,
 } from "../effects.ts";
 import type { Program } from "../effects.ts";
@@ -51,8 +51,7 @@ export const design = {
 
   "Call of the Haunted": stays(
     {
-      if: room,
-      targets: [inGrave((s, _, id) => yours(s, id))],
+      targets: [inGrave((s, _, id) => yours(s, id) && canSummon(s, id))],
       run: function* (c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "attack");

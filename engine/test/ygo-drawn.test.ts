@@ -6,8 +6,9 @@ import { discardThis } from "../ygo/effects.ts";
 import type { State } from "../ygo/types.ts";
 import { CARDS } from "./ygo-drawn-cards.ts";
 import type { Start } from "./ygo-table.ts";
-import { Table, monster, set } from "./ygo-table.ts";
+import { Table, guard, monster, set } from "./ygo-table.ts";
 
+const proper: State = { proper: true };
 const table = (me: Start, foe: Start = {}): Table => new Table(me, foe, CARDS);
 const stateOf = (t: Table, name: string): State => t.g.thing(t.find(name, "monster"))!.state;
 const fromExtra: State = { came: { how: "special", from: "extra" } };
@@ -140,4 +141,54 @@ test("Restoration of the Monarchs can be activated once a turn", () => {
   const twice = Array(2).fill("Restoration of the Monarchs") as string[];
   const t = table({ grave: ["Some Monarch", "Some Monarch"], hand: twice });
   assert.throws(() => t.turns(1, ...twice.map((n) => `activate:${n}`)), /never came up/);
+});
+
+test("Chaos Archfiend needs a LIGHT Tuner and DARK others, eight levels in all", () => {
+  const t = table({ monster: ["Light Tuner", "Small", "Middle"], extra: ["Chaos Archfiend"] })
+    .turns(1, "synchro:Chaos Archfiend", "materials:Light Tuner + Middle", "attack");
+  assert.deepEqual([t.names("monster", 0).toSorted(), t.names("grave", 0).toSorted()],
+    [["Chaos Archfiend", "Small"], ["Light Tuner", "Middle"]]);
+  for (const monster of [["Dark Tuner", "Small"], ["Light Tuner", "Huge"], ["Light Tuner", set("Small")]]) {
+    const none = table({ monster, extra: ["Chaos Archfiend"] });
+    assert.throws(() => none.turns(1, "synchro:Chaos Archfiend"), /never came up/);
+  }
+});
+
+test("a Synchro Monster can come back only if it was once Synchro Summoned", () => {
+  const start = { monster: ["Light Tuner", "Small"], extra: ["Chaos Archfiend"], spell: [set("Call of the Haunted")] };
+  const summoned = ["synchro:Chaos Archfiend", "attack"];
+  const died = table(start, { spell: [set("Solemn Judgment")] });
+  assert.throws(() => died.turns(1, ...summoned.slice(0, 1), "1 activate:Solemn Judgment",
+    "0 activate:Call of the Haunted", "Chaos Archfiend"), /target: card:Light Tuner \| card:Small\n/);
+  assert.ok(died.names("grave", 0).includes("Chaos Archfiend"));
+  const t = table({ ...start, hand: ["Snatch Steal"] }, { monster: [set("Man-Eater Bug")] })
+    .turns(1, ...summoned).turns(1, "1 flip:Man-Eater Bug", "Chaos Archfiend")
+    .turns(1, "0 activate:Call of the Haunted", "Chaos Archfiend");
+  assert.ok(t.names("monster", 0).includes("Chaos Archfiend"));
+});
+
+test("Chaos Archfiend attacks every monster once, and banishes and grows as it goes", () => {
+  const t = table({ monster: [["Chaos Archfiend", proper]] }, { monster: ["Huge", "Small", guard("Wall")] })
+    .turns(1, "battle", "Chaos Archfiend -> Small", "Chaos Archfiend -> Huge", "Chaos Archfiend -> Wall");
+  assert.deepEqual([t.names("banished", 1), t.life], [["Small", "Huge", "Wall"], [8000, 4000]]);
+  const strength = () => t.g.face(t.find("Chaos Archfiend", "monster")).atk;
+  assert.equal(strength(), 5000);
+  t.turns(1);
+  assert.equal(strength(), 3000);
+  const all = table({ monster: ["Chaos Archfiend"] }, { monster: ["Small"] });
+  assert.throws(() => all.turns(1, "battle", "Chaos Archfiend -> Small", "Chaos Archfiend -> player"),
+    /never came up/);
+});
+
+test("Chaos Archfiend leaves another behind only when the other player removes it", () => {
+  const start = { monster: ["Chaos Archfiend"], extra: ["Some Chaos Synchro"] };
+  const bug = ["flip:Man-Eater Bug", "card:Chaos Archfiend"];
+  const theirs = table(start, { monster: [set("Man-Eater Bug")] })
+    .turns(2, ...bug, "yes:use Chaos Archfiend", "defence");
+  assert.deepEqual(theirs.names("monster", 0), ["Some Chaos Synchro"]);
+  const own = table({ ...start, monster: ["Chaos Archfiend", set("Man-Eater Bug")] });
+  assert.throws(() => own.turns(1, ...bug, "yes"), /never came up/);
+  const fought = table(start, { monster: ["Loud Monarch", ["Huge", { pos: "attack" }]] });
+  fought.turns(1, "battle", "Chaos Archfiend -> Huge", "yes:use Chaos Archfiend", "attack");
+  assert.deepEqual(fought.names("monster", 0), ["Some Chaos Synchro"]);
 });
