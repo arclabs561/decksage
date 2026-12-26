@@ -31,6 +31,10 @@ export const equip = (to: Target, ...rest: readonly Ability[]): Program =>
 export const equipOnly = (to: Target, ...rest: readonly Ability[]): Program =>
   equipping(to, { kind: "equip", to }, rest);
 
+/** The same, for one that starts on a monster you control. It stays if that changes hands. */
+export const equipYours = (to: Target, ...rest: readonly Ability[]): Program =>
+  equipping({ ...to, ok: (s, id) => yours(s, id) && to.ok(s, id) }, { kind: "equip", to }, rest);
+
 const equipping = (to: Target, equipped: Ability, rest: readonly Ability[]): Program =>
   stays({
     targets: [to],

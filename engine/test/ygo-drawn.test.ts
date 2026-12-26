@@ -51,14 +51,23 @@ test("Xyz Bento turns only a monster from the Extra Deck", () => {
 
 const special = (name: string): readonly [string, State] => [name, { came: { how: "special", from: "hand" } }];
 
-test("Myutant Blast goes only on a large Myutant, and goes when that changes hands", () => {
+test("Myutant Blast goes only on a large Myutant, and stays when that changes hands", () => {
   const none = table({ monster: ["Myutant Small", "Huge"], hand: ["Myutant Blast"] });
   assert.throws(() => none.turns(1, "activate:Myutant Blast"), /never came up/);
   const t = table({ monster: ["Myutant Dark"], hand: ["Myutant Blast"] }, { hand: ["Snatch Steal"] })
     .turns(1, "activate:Myutant Blast");
   assert.deepEqual(t.names("spell", 0), ["Myutant Blast"]);
   t.turns(1, "1 activate:Snatch Steal");
-  assert.deepEqual([t.names("monster", 1), t.names("grave", 0)], [["Myutant Dark"], ["Myutant Blast"]]);
+  assert.deepEqual([t.names("monster", 1), t.names("grave", 0)], [["Myutant Dark"], []]);
+  assert.deepEqual(t.names("spell", 0), ["Myutant Blast"]);
+});
+
+test("Myutant Blast does not banish its own player's monster", () => {
+  const start = () => table({ monster: ["Myutant Dark", special("Small")], hand: ["Myutant Blast"] },
+    { hand: ["Snatch Steal"] });
+  const play = ["activate:Myutant Blast", "1 activate:Snatch Steal", "1 battle", "Myutant Dark -> Small"];
+  assert.deepEqual(start().turns(2, ...play).names("grave", 0), ["Small"]);
+  assert.throws(() => start().turns(2, ...play, "0 yes"), /never came up/);
 });
 
 test("Myutant Blast banishes a Special Summoned monster before damage, and no other", () => {

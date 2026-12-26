@@ -3,7 +3,7 @@
 
 import {
   attach, banish, banishThis, canSummon, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
-  canSetFromDeck, couldMake, discardAtRandom, discardOne, draw, equipOnly, faceUp, fighting, forbid, grants, grave, inGrave, instead,
+  canSetFromDeck, couldMake, discardAtRandom, discardOne, draw, equipOnly, equipYours, faceUp, fighting, forbid, grants, grave, inGrave, instead,
   isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, sendToGrave, setFromDeck, shuffleDeck, specialSummoned,
   spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, winDuel, yours, yourTurn,
 } from "../effects.ts";
@@ -75,10 +75,10 @@ export const drawn = {
     },
   ),
 
-  "Myutant Blast": equipOnly(
-    monster((s, f, id) => yours(s, id) && named(f, "Myutant") && (f.level ?? 0) >= 8),
+  "Myutant Blast": equipYours(
+    monster((_, f) => named(f, "Myutant") && (f.level ?? 0) >= 8),
     on("damage step",
-      (s, e) => e.id === linked(s) && e.target !== null && specialSummoned(s, e.target),
+      (s, e) => e.id === linked(s) && e.target !== null && !yours(s, e.target) && specialSummoned(s, e.target),
       {
         run: function* (c) {
           const { target: id } = c.g.table.battle!;
