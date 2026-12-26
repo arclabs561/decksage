@@ -31,6 +31,7 @@ const FACTS: readonly Facts[] = [
   spell("Evil Eye Domain - Pareidolia", "Field"),
   trap("Subsurface Stage Divers"),
   pendulum("Vaylantz Buster Baron", 1),
+  monster("Salamangreat Gazelle", 3, 1400, 900, "Effect"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const lasting = (f: Facts): [string, Entry] => [f.name, { facts: f, program: stays({}) }];
@@ -49,6 +50,8 @@ export const CARDS = new Map<string, Entry>([
   }],
   plain(monster("Some Apophis", 4, 1200, 1000)),
   plain(pendulum("Vaylantz Page", 1)),
+  plain(monster("Salamangreat Cub", 2, 600, 600)),
+  lasting(spell("Salamangreat Den", "Continuous")),
   plain(monster("Tame Evil Eye", 3, 900, 1200)),
   lasting(spell("Evil Eye of Selene", "Continuous")),
   plain(wind(monster("Harpie Chick", 3, 700, 700))),

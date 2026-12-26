@@ -40,6 +40,9 @@ const unhinge: Effect = {
   },
 };
 
+const isOtherSalamangreat = (f: Face): boolean =>
+  named(f, "Salamangreat") && f.name !== "Salamangreat Gazelle";
+
 const isToken = (f: Face): boolean => f.kinds.includes("Token");
 const isEvilEye = (f: Face): boolean => isMonster(f) && named(f, "Evil Eye");
 const hasSelene = (s: Scope): boolean =>
@@ -234,5 +237,23 @@ export const drawn2 = {
     },
     on("shift", (s, e) => e.id === s.self, unhinge, { optional: true }),
     on("control", (s, e) => e.id === s.self, unhinge, { optional: true }),
+  ],
+
+  "Salamangreat Gazelle": [
+    on("move", (s, e) => e.to === "grave" && s.g.known(e.now!).owner === s.you &&
+      isMonster(printed(s.g, e.now!)) && isOtherSalamangreat(s.g.face(e.now!)), {
+      once: "name",
+      if: (s) => outsideDamage(s) && canSummon(s, s.self),
+      *run(c) {
+        yield* summon(c, c.self);
+      },
+    }, { optional: true, zones: ["hand"] }),
+    summoned({
+      once: "name",
+      if: (s) => inDeck(s, isOtherSalamangreat),
+      *run(c) {
+        yield* search(c, isOtherSalamangreat, ["grave"]);
+      },
+    }),
   ],
 } satisfies Record<string, Program>;

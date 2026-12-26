@@ -423,3 +423,35 @@ test("When Buster Baron moves he can push a card out of its scale, where it is a
   assert.throws(() => start([scale(PAGE, 4), at(3, "Umi")], [])
     .turns(1, out, out, "place:monster 1", `yes:use ${BARON}`), /never came up/);
 });
+
+const GAZELLE = "Salamangreat Gazelle";
+const CUB = "Salamangreat Cub";
+test("Gazelle comes from the hand when another Salamangreat monster goes to your graveyard", () => {
+  const use = `0 yes:use ${GAZELLE}`;
+  const play = (mine: string, foe: Start = {}, extra: Start = {}) => table(
+    { hand: [GAZELLE], monster: [mine], ...extra }, { spell: [set("Pointed Blow")], ...foe }).turns(1, "1 activate:Pointed Blow", use);
+  assert.deepEqual(play(CUB).names("monster", 0), [GAZELLE]);
+  for (const mine of ["Small", GAZELLE]) assert.throws(() => play(mine), /never came up/);
+  assert.throws(() => table({ hand: [GAZELLE], spell: ["Salamangreat Den"] }, { spell: [set("Spell Blow")] })
+    .turns(1, "1 activate:Spell Blow", use), /never came up/);
+  assert.throws(() => table({ hand: [GAZELLE] }, { monster: [CUB], spell: [set("Pointed Blow")] })
+    .turns(1, "1 activate:Pointed Blow", use), /never came up/);
+  assert.throws(() => table({ hand: [GAZELLE], monster: [CUB] }, { monster: ["Huge"] })
+    .turns(2, "1 battle", `Huge -> ${CUB}`, use), /never came up/);
+});
+
+test("A summoned Gazelle sends another Salamangreat card from the deck to the graveyard", () => {
+  const start = (...deck: string[]) => table({ hand: [GAZELLE], deck: [...deck, "Small"] });
+  for (const card of [CUB, "Salamangreat Den"]) {
+    const t = start(card, GAZELLE).turns(1, `summon:${GAZELLE}`, `yes:use ${GAZELLE}`);
+    assert.deepEqual(t.names("grave", 0), [card]);
+  }
+  assert.throws(() => start(GAZELLE).turns(1, `summon:${GAZELLE}`, `yes:use ${GAZELLE}`), /never came up/);
+});
+
+test("Each of Gazelle's effects works once a turn, whichever copy uses it", () => {
+  const use = `yes:use ${GAZELLE}`;
+  const start = () => table({ hand: [GAZELLE, GAZELLE, GAZELLE], deck: [CUB, CUB, "Small"] });
+  assert.deepEqual(start().turns(1, `summon:${GAZELLE}`, use, use).names("monster", 0), [GAZELLE, GAZELLE]);
+  assert.throws(() => start().turns(1, `summon:${GAZELLE}`, use, use, use), /never came up/);
+});
