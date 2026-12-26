@@ -10,6 +10,7 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
   "Alvarez, the Demon Castle": facts(
     { name: "Alvarez, the Demon Castle", types: ["Addition:Field"], cost: "{1}" }),
   "Summoning from the Fairy Tale World": chantCard("Summoning from the Fairy Tale World", "{1}"),
+  "Prideful Mage": resonator("Prideful Mage", 100, 100),
 };
 
 export const CARDS: [string, Entry][] = [

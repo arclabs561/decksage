@@ -2,8 +2,8 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, banishThis, card, chant, inGraveyard, isResonator, jRulers, search, shuffle,
-  target, toHand, type Face, yours,
+  activate, adjust, banishThis, cancel, card, chant, enter, inGraveyard, isResonator, jRulers,
+  pays, quickcast, search, shuffle, spell, target, toHand, type Face, yours,
 } from "../effects.ts";
 
 export const drawn = {
@@ -23,4 +23,15 @@ export const drawn = {
     yield* toHand(c, yield* search(c, tale, millium ? 2 : 1));
     yield* shuffle(c);
   } }),
+
+  "Prideful Mage": card(
+    quickcast,
+    enter({
+      targets: [spell()],
+      run: function* (c) {
+        if (c.g.table.life[c.you] > 2000) return;
+        for (const id of target(c)) if (!(yield* pays(c, id, "{1}"))) yield* cancel(c, [id]);
+      },
+    }),
+  ),
 };

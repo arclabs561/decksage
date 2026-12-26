@@ -465,6 +465,13 @@ function* pay(g: Game, player: Player, cost: Cost, x: number): Play<boolean> {
   return rested.length === cards.length;
 }
 
+/** Lets a player pay for something as it resolves, if they can. */
+export function* offer(g: Game, player: Player, cost: string): Play<boolean> {
+  const price = parseCost(cost);
+  if (!payment(g, player, price, 0)) return false;
+  return (yield* yes(player, `pay ${cost}`)) && (yield* pay(g, player, price, 0));
+}
+
 // Battle [800] ---------------------------------------------------------------
 
 /** Under its controller since the turn began, or swift. */

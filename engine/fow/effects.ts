@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { card as option, controlled, yes } from "./play.ts";
+import { card as option, controlled, offer, yes } from "./play.ts";
 import { has, isJResonator, isJRuler, isResonator, totalCost } from "./rules.ts";
 import type {
   Ability, Act, Aim, Event, EventOf, Face, Forbid, Id, Own, Play, Player, Price, Program, Ref, Replace,
@@ -117,6 +117,8 @@ const on = (zone: Zone, is: (f: Face) => boolean, test: Test): Target => ({
 export const resonator = (test: Test = () => true): Target => on("field", isResonator, test);
 export const jResonator = (test: Test = () => true): Target => on("field", isJResonator, test);
 export const inGraveyard = (test: Test): Target => on("graveyard", () => true, test);
+export const spell = (test: Test = () => true): Target => on("chase", () => true,
+  (c, f, id) => c.g.thing(id)!.state.item?.what === "spell" && test(c, f, id));
 export const yours: Test = (c, _, id) => c.g.thing(id)!.controller === c.you;
 
 /** A script's first target, or nothing if it is no longer legal. */
@@ -141,6 +143,14 @@ export function* destroy(c: At, ids: readonly Id[]): Play<Id[]> {
   const done = yield* c.g.do(...ids.map((id) => ({ type: "destroy", id }) as const));
   return done.flatMap((e) => (e.type === "destroy" ? [e.id] : []));
 }
+
+export function* cancel(c: At, ids: readonly Id[]): Play {
+  yield* c.g.do(...ids.map((id) => ({ type: "cancel", id }) as const));
+}
+
+/** Whether this card's controller pays, given the choice. */
+export const pays = (c: At, id: Id, cost: string): Play<boolean> =>
+  offer(c.g, c.g.known(id).controller, cost);
 
 /** Damage from the card whose effect this is. */
 export function* damage(c: At, refs: readonly Ref[], amount: number): Play {

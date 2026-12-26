@@ -40,3 +40,15 @@ test("Summoning finds one Fairy Tale resonator, or up to two with the right rule
   const none = start("Millium").turns(1, "play");
   assert.deepEqual(none.names("hand", 0), []);
 });
+
+test("Prideful Mage cancels a spell when you are nearly dead, unless its player pays", () => {
+  const start = (life: number, stones: number) => new Table(CARDS,
+    { hand: ["Big"], stones }, { hand: ["Prideful Mage"], stones: 1, life });
+  const play = ["play:Big", "1 Prideful Mage"];
+  assert.deepEqual(start(2000, 1).turns(1, ...play).names("field"), ["Prideful Mage"]);
+  assert.deepEqual(start(2100, 1).turns(1, ...play).names("field", 0), ["Big"]);
+  const paid = start(2000, 2).turns(1, ...play, "0 pay {1}");
+  assert.deepEqual(paid.names("field", 0), ["Big"]);
+  assert.ok(paid.g.all("stones").every((id) => paid.g.thing(id)!.state.rested));
+  assert.deepEqual(start(2000, 2).turns(1, ...play, "0 no").names("graveyard", 0), ["Big"]);
+});
