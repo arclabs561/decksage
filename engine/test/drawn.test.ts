@@ -24,3 +24,19 @@ test("Alvarez cannot be played off with no Vampire to bring back, or no will", (
   assert.throws(offer(["Small"], 1), /never came up/);
   assert.throws(offer(["Bat"], 0), /never came up/);
 });
+
+test("Summoning finds one Fairy Tale resonator, or up to two with the right ruler", () => {
+  const start = (ruler: string) => new Table(CARDS, {
+    ruler, hand: ["Summoning from the Fairy Tale World"], stones: 1,
+    deck: ["Small", "Tale", "Big", "Other Tale", "Bat"],
+  });
+  const one = start("Plain Ruler").turns(1, "play", "Other Tale");
+  assert.deepEqual(one.names("hand", 0), ["Other Tale"]);
+  assert.deepEqual(one.names("deck", 0).sort(), ["Bat", "Big", "Small", "Tale"]);
+  assert.throws(() => start("Plain Ruler").turns(1, "play", "Tale+Other Tale"), /choose 0 to 1/);
+  assert.throws(() => start("Plain Ruler").turns(1, "play", "Big"), /never came up/);
+  const two = start("Millium").turns(1, "play", "Tale+Other Tale");
+  assert.deepEqual(two.names("hand", 0), ["Tale", "Other Tale"]);
+  const none = start("Millium").turns(1, "play");
+  assert.deepEqual(none.names("hand", 0), []);
+});

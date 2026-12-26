@@ -2,7 +2,8 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, banishThis, card, inGraveyard, isResonator, target, toHand, yours,
+  activate, adjust, banishThis, card, chant, inGraveyard, isResonator, jRulers, search, shuffle,
+  target, toHand, type Face, yours,
 } from "../effects.ts";
 
 export const drawn = {
@@ -13,4 +14,13 @@ export const drawn = {
       run: (c) => toHand(c, target(c)),
     }),
   ),
+
+  "Summoning from the Fairy Tale World": chant({ run: function* (c) {
+    const millium = jRulers(c).some((id) => [
+      "Millium, Prince of the Light Palace", "Millium, Voice of a New Generation",
+    ].includes(c.g.face(id).name));
+    const tale = (f: Face) => isResonator(f) && f.races.includes("Fairy Tale");
+    yield* toHand(c, yield* search(c, tale, millium ? 2 : 1));
+    yield* shuffle(c);
+  } }),
 };

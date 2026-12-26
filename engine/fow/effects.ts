@@ -132,6 +132,10 @@ export const field = (c: At, test: (face: Face, id: Id) => boolean): Id[] =>
 export const mine = (c: At, test: (face: Face, id: Id) => boolean): Id[] =>
   controlled(c.g, c.you).filter((id) => test(c.g.face(id), id));
 
+/** Your rulers, and your J-rulers. */
+export const jRulers = (c: At): Id[] =>
+  [...controlled(c.g, c.you, "ruler"), ...mine(c, isJRuler)];
+
 /** Destroys them together, and returns the ones that were. */
 export function* destroy(c: At, ids: readonly Id[]): Play<Id[]> {
   const done = yield* c.g.do(...ids.map((id) => ({ type: "destroy", id }) as const));
@@ -162,6 +166,25 @@ export function* gainControl(c: At, ids: readonly Id[]): Play {
 
 export function* addCounters(c: At, ids: readonly Id[], name: string, change: number): Play {
   yield* c.g.do(...ids.map((id) => ({ type: "counters", id, name, change }) as const));
+}
+
+/**
+ * Cards in your deck that pass, up to this many. You may say you found none, and
+ * a card cannot find another of its own name [1014.3, 1014.4].
+ */
+export function* search(
+  c: At, test: (face: Face) => boolean, most = 1, zones: readonly Zone[] = ["deck"],
+): Play<Id[]> {
+  const found = zones.flatMap((zone) => c.g.zone(zone, c.you)).filter((id) => {
+    const face = c.g.face(id);
+    return face.name !== c.g.face(c.self).name && test(face);
+  });
+  // Not in deck order, which would show where they were.
+  return yield* choose(c, "search", found.sort((a, b) => a - b), 0, most);
+}
+
+export function* shuffle(c: At): Play {
+  yield* c.g.do({ type: "shuffle", zone: "deck", player: c.you });
 }
 
 /** Changes what these cards are until end of turn. */
