@@ -27,9 +27,12 @@ Four layers, each importing only from those before it:
 | Layer | Owns |
 | --- | --- |
 | `engine/core` | proposing, editing and committing events; pausing for a choice; seeded chance; replay |
-| `engine/fow` rulebook (`types`, `rules`, `play`) | turns, costs, battle, which effect applies first |
-| `engine/fow/effects.ts` | what many cards share: keywords, targets, verbs |
-| `engine/fow/cards` | one short program per card, importing only `effects.ts` |
+| `engine/<game>` rulebook (`types`, `rules`, `play`, `game`) | turns, costs, battle, which effect applies first |
+| `engine/<game>/effects.ts` | what many cards share: keywords, targets, verbs |
+| `engine/<game>/cards` | one short program per card, importing only `effects.ts` |
+
+The games are `fow` (Force of Will) and `ygo` (Yu-Gi-Oh!). The trial moved to
+Yu-Gi-Oh! because the owner knows its rules best and can judge the result.
 
 - A card never changes the board. It proposes events, other cards may edit them,
   and only the rulebook commits them.
@@ -38,6 +41,8 @@ Four layers, each importing only from those before it:
 - The private card database owns printed facts. Programs never state them, and
   card text and images stay out of this repository.
 - A card that has text but no program is refused, as ADR-0004 requires.
+- `ygo/written-for.ts` holds a fingerprint of the text each program was written for.
+  If the database text changes, the card is refused until someone rereads it.
 
 ## Rejected
 
@@ -50,10 +55,27 @@ Four layers, each importing only from those before it:
 
 ## What would reverse this
 
-The core was frozen after ten chosen cards. Ten more are then drawn at random
-from unseen awkward ones and added one commit at a time. If those keep forcing
-edits to `engine/core`, the split is wrong. Edits to the rulebook are expected
-while whole parts of the rules are missing, and should become rarer.
+The core was frozen after ten chosen Yu-Gi-Oh! cards (`4c59896`). Ten more were
+then drawn at random from unseen awkward ones and added one commit at a time. If
+cards keep forcing edits to `engine/core`, the split is wrong. Edits to the
+rulebook are expected while whole parts of the rules are missing, and should
+become rarer.
+
+## Trial result (2026-12-26)
+
+- The ten drawn cards changed `engine/core` zero times. One generic core change,
+  `Writer.renew`, was made for Yu-Gi-Oh! before the freeze.
+- Eight of the ten changed the rulebook. The largest added about 117 lines. Ten
+  cards are too few to show whether that is becoming rarer.
+- 102 set-up situations were played in this engine and in ygopro-core, run
+  locally as a separate program. All 102 now end the same. In 25 of them the
+  agreement is that both refuse a move. The comparison found three mistakes
+  here, fixed in `d1f3a10`, `540f8f4` and `fdbbd31`. None touched the core.
+- One drawn card, a Fusion Monster, is still refused in real decks because the
+  rulebook has no Fusion Summons.
+
+Not built: Fusion, Pendulum and Link Summons, the field zone, the extra monster
+zones, and "missing the timing" inside an effect.
 
 ## Consequences
 
