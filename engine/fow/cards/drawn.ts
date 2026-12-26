@@ -2,9 +2,10 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, banishThis, buried, cancel, card, chant, draw, enter, flying, inGraveyard,
-  isChant, isResonator, jRulers, pays, quickcast, search, shuffle, spell, target, toField, toHand,
-  totalCost, type Face, yours,
+  activate, adjust, bane, banishThis, barrier, buried, cancel, cannotChase, card, chant,
+  copyToField, draw, enter, flying, inGraveyard, isChant, isJRuler, isResonator, itself, jRulers,
+  lifeForX, limit, limitCounters, mine, pays, pierce, quickcast, removeCounter, search, shuffle,
+  solo, spell, target, toField, toHand, totalCost, type Face, yours, yourTurn,
 } from "../effects.ts";
 
 export const drawn = {
@@ -42,5 +43,18 @@ export const drawn = {
     buried({ run: function* (c) {
       yield* toField(c, yield* search(c, (f) => !isChant(f) && totalCost(f) <= 4, 1, ["hand"]));
     } }),
+  ),
+
+  "Angled Fires of Tindalos": card(
+    ...limit("X"),
+    pierce,
+    ...bane,
+    ...barrier(isChant),
+    lifeForX(200, 2000),
+    cannotChase((s) => mine(s, (f) => isJRuler(f) && f.races.includes("Cthulhu")).length > 0),
+    adjust(itself, (s) => 100 * limitCounters(s)),
+    solo(activate("Ultraterrestrial Fire", {
+      will: "{U}", price: removeCounter("limit"), when: yourTurn, once: "Ultraterrestrial Fire",
+    }, { run: (c) => copyToField(c, c.self, { counters: { limit: limitCounters(c) } }) })),
   ),
 };

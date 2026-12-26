@@ -185,8 +185,8 @@ function* resolve(g: Game, id: Id): Play {
   if (item.what !== "spell") yield* g.do({ type: "fade", id });
   else if (item.script) yield* g.do({ type: "move", id, to: "graveyard" });
   else {
-    const { awakened } = item;
-    yield* g.do({ type: "move", id, to: "field", as: you, state: { awakened } });
+    const { awakened, x } = item;
+    yield* g.do({ type: "move", id, to: "field", as: you, state: { awakened, x } });
   }
 }
 
@@ -203,6 +203,7 @@ function* perform(g: Game, item: Item, you: Player, self: Id): Play {
 // Choosing modes and targets [903.2] -----------------------------------------
 
 const legal = (c: Aim, target: Target, ref: Ref): boolean => {
+  if (!c.g.allows({ type: "target", id: ref, source: c.self, player: c.you })) return false;
   if (playerOf(ref) !== null) return target.zone === "player" && target.ok(c, ref);
   return c.g.thing(ref as Id)?.zone === target.zone && target.ok(c, ref);
 };
@@ -266,6 +267,7 @@ interface Action {
 function available(g: Game, player: Player, main: boolean): Action[] {
   const now = main && player === g.table.active && !g.all("chase").length; // main timing [701.2]
   const actions: Action[] = [{ option: { kind: "pass", label: "pass", data: {} } }];
+  if (g.all("chase").length && !g.allows({ type: "answer", player })) return actions;
   const spent = (key: string) => g.table.spent.includes(key);
 
   const rulers = [...controlled(g, player, "ruler"), ...controlled(g, player).filter((id) =>
@@ -322,11 +324,16 @@ function available(g: Game, player: Player, main: boolean): Action[] {
       const price = parseCost(ability.will ?? "");
       if (!payment(g, player, price, 0)) continue;
       const aim: Aim = { g, self: id, you: player, x: 0 };
+      const { label, once } = ability;
+      const turnly = once && (once === true ? `${id} ${label}` : `${player} ${once}`);
+      if (turnly && spent(turnly)) continue;
+      if (ability.when && !ability.when(aim)) continue;
       if (ability.price && !ability.price.can(aim)) continue;
       if (!targetable(aim, ability.script)) continue;
       actions.push({
-        option: { kind: "activate", label: `${g.face(id).name}: ${ability.label}`, data: { id } },
+        option: { kind: "activate", label: `${g.face(id).name}: ${label}`, data: { id } },
         run: function* () {
+          if (turnly) yield* spend(g, turnly);
           const chosen = yield* choose(aim, ability.script);
           if (!chosen || !(yield* pay(g, player, price, 0))) return false;
           if (ability.rest && !(yield* g.do({ type: "rest", id })).length) return false;
@@ -362,7 +369,7 @@ function scriptOf(g: Game, id: Id): Script | null {
 function playable(g: Game, player: Player, id: Id, cost: Cost): boolean {
   if (!g.allows({ type: "play", id, player })) return false;
   const script = scriptOf(g, id);
-  for (let x = 0; payment(g, player, cost, x); x++) {
+  for (let x = 0; lives(g, player, id, cost, x).length; x++) {
     if (!script || targetable({ g, self: id, you: player, x }, script)) return true;
     if (!cost.x) break;
   }
@@ -383,10 +390,11 @@ function* play(g: Game, player: Player, id: Id, from: Zone): Play<boolean> {
   if (spell === undefined) return false;
 
   const fits = (x: number) => !script || targetable({ g, self: spell, you: player, x }, script);
-  const x = cost.x ? yield* chooseX(g, player, cost, 0, fits) : 0;
+  const ways = (n: number) => lives(g, player, spell, cost, n);
+  const x = cost.x ? yield* chooseX(player, 0, (n) => ways(n).length > 0, fits) : 0;
   const chosen = script ? yield* choose({ g, self: spell, you: player, x }, script)
     : { mode: 0, targets: [] };
-  if (!chosen || !(yield* pay(g, player, cost, x))) return false;
+  if (!chosen || !(yield* payWithLife(g, player, spell, cost, x))) return false;
   const item: Item = {
     what: "spell", script, source: spell, x, awakened, from, event: null, ...chosen,
   };
@@ -395,7 +403,7 @@ function* play(g: Game, player: Player, id: Id, from: Zone): Play<boolean> {
 
 function* judge(g: Game, player: Player, id: Id, price: Cost): Play<boolean> {
   yield* spend(g, `judgment ${g.face(id).name}`);
-  const x = price.x ? yield* chooseX(g, player, price, 1) : 0; // X cannot be 0 [705.2a]
+  const x = price.x ? yield* chooseX(player, 1, (n) => !!payment(g, player, price, n)) : 0; // X cannot be 0 [705.2a]
   if (!(yield* pay(g, player, price, x))) return false;
   const item: Item = {
     what: "judgment", script: null, source: id, targets: [], mode: 0, x, awakened: false,
@@ -419,10 +427,11 @@ const add = (a: Cost, b: Cost): Cost => ({
 });
 
 function* chooseX(
-  g: Game, player: Player, cost: Cost, least: number, fits: (x: number) => boolean = () => true,
+  player: Player, least: number, can: (x: number) => boolean,
+  fits: (x: number) => boolean = () => true,
 ): Play<number> {
   const options: Option[] = [];
-  for (let x = least; payment(g, player, cost, x); x++) {
+  for (let x = least; can(x); x++) {
     if (fits(x)) options.push({ kind: "X", label: `X = ${x}`, data: { x } });
   }
   if (!options.length) return least;
@@ -463,6 +472,24 @@ function* pay(g: Game, player: Player, cost: Cost, x: number): Play<boolean> {
   if (!cards) return false;
   const rested = yield* g.do(...cards.map((id) => ({ type: "rest", id }) as const));
   return rested.length === cards.length;
+}
+
+/** How many {1}s could be paid with life instead: only 0 unless the card says so. */
+function lives(g: Game, player: Player, id: Id, cost: Cost, x: number): number[] {
+  const [swap] = own(g, id, "life for X");
+  const most = swap ? Math.min(cost.x * x, swap.most, Math.floor(g.table.life[player] / swap.each)) : 0;
+  return Array.from({ length: most + 1 }, (_, n) => n).filter((n) => payment(g, player, less(cost, n), x));
+}
+const less = (cost: Cost, n: number): Cost => ({ ...cost, generic: cost.generic - n });
+
+function* payWithLife(g: Game, player: Player, id: Id, cost: Cost, x: number): Play<boolean> {
+  const each = own(g, id, "life for X")[0]?.each ?? 0;
+  const ways = lives(g, player, id, cost, x);
+  const options = ways.map((n) => ({ kind: "life", label: `${n * each} life`, data: { life: n * each } }));
+  const n = ways[ways.length > 1 ? (yield* pick(player, "pay with life", options))[0]! : 0];
+  if (n === undefined || !(yield* pay(g, player, less(cost, n), x))) return false;
+  if (n) yield* g.do({ type: "life", player, change: -n * each });
+  return true;
 }
 
 /** Lets a player pay for something as it resolves, if they can. */

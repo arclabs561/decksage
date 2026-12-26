@@ -1,7 +1,7 @@
 // What each event does, what order effects apply in, and what cannot happen.
 
 import type {
-  Event, EventOf, Face, Facts, Game, Id, Program, Rulebook, Side, State, Static,
+  Event, EventOf, Face, Facts, Game, Id, Player, Program, Rulebook, Side, State, Static,
 } from "./types.ts";
 import { other, playerOf } from "./types.ts";
 
@@ -13,6 +13,14 @@ export const totalCost = (f: Side): number =>
   f.cost ? f.cost.colours.length + f.cost.generic : 0;
 export const has = (f: Face, keyword: string): boolean =>
   f.abilities.some((a) => a.kind === "keyword" && a.name === keyword);
+
+/** Whether a player's Solo Mode text counts [1308]: one ruler or J-ruler at most. */
+export const isSolo = (g: Game, player: Player): boolean =>
+  [...g.all("ruler"), ...g.all("field")].filter((id) => {
+    const { types } = g.face(id);
+    return g.thing(id)!.controller === player && !types.includes("Arcana") &&
+      (types.includes("Ruler") || types.includes("J-Ruler"));
+  }).length <= 1;
 
 /** A card and what it does. `program` is missing only if the card has no text. */
 export interface Entry {
@@ -49,7 +57,9 @@ const DAMAGE = ["prevent", "redirect", "convert", "limit", "nullify"];
 /** The state a card starts with where it arrives. */
 function arriving(g: Game, e: EventOf<"move">): State {
   if (e.to !== "field" && e.to !== "stones") return e.state ?? {};
-  return { rested: false, damage: 0, arrived: g.table.turn, ...e.state };
+  const state: State = { rested: false, damage: 0, arrived: g.table.turn, ...e.state };
+  const { abilities } = g.rulebook.base({ ...g.thing(e.id)!, state });
+  return abilities.reduce((s, a) => (a.kind === "enters" ? a.change(s) : s), state);
 }
 
 /** Everything that puts a card in its owner's graveyard, however it is said. */
@@ -75,9 +85,12 @@ export function rulebook(library: Library): Rulebook {
   return {
     layers: LAYERS,
     always: [counters],
-    base: (thing) =>
-      thing.card ? faceOf(thing.card, thing.state.side ?? 0) : NOTHING,
-    reached: (zone) => zone !== "deck" && zone !== "stone deck" && zone !== "removed",
+    base: (thing) => {
+      if (!thing.card) return NOTHING;
+      const face = faceOf(thing.card, thing.state.side ?? 0);
+      return thing.state.token ? { ...face, cost: { colours: [], generic: 0, x: 0 } } : face;
+    },
+    reached: (zone) => !["deck", "stone deck", "removed", "nowhere"].includes(zone),
     works: (thing, ability) => {
       const zones = "zones" in ability ? ability.zones : undefined;
       return (zones ?? ["field", "stones"]).includes(thing.zone);
@@ -173,6 +186,7 @@ export function rulebook(library: Library): Rulebook {
             names[thing.owner] = [...names[thing.owner], g.rulebook.base(g.thing(now)!).name];
             w.table({ astral: names });
           }
+          if (thing.state.token && thing.zone !== "nowhere") w.remove(now); // [1303.5]
           return { ...e, now };
         },
       },
@@ -240,6 +254,11 @@ export function rulebook(library: Library): Rulebook {
       },
       spend: { commit: (w, e, g) => w.table({ spent: [...g.table.spent, e.what] }) },
       play: {},
+      target: {},
+      answer: {},
+      token: {
+        commit: (w, e) => ({ ...e, now: w.create(e.card, e.player, "nowhere", e.state) }),
+      },
       chase: {
         commit: (w, e, g) => {
           if (e.player !== g.table.active) w.table({ answered: true });

@@ -78,3 +78,73 @@ test("a stolen Starving Dragon feeds whoever had it", () => {
   assert.deepEqual([t.names("field", 0), t.names("field", 1)], [[], ["Small"]]);
   assert.deepEqual(t.names("graveyard", 0), ["Starving Dragon"]);
 });
+
+const TINDALOS = "Angled Fires of Tindalos";
+const counted = (t: Table) => t.g.all("field").filter((id) => t.g.face(id).name === TINDALOS)
+  .map((id) => t.g.thing(id)!.state.counters!["limit"]);
+
+test("Tindalos is as big as its X, some of which can be paid with life", () => {
+  const start = (life = 4000) => new Table(CARDS, { hand: [TINDALOS], stones: 3, life });
+  const t = start().turns(1, "play", "X = 2");
+  assert.deepEqual(t.size(TINDALOS), [200, 200]);
+  assert.equal(t.g.table.life[0], 4000);
+  const u = start().turns(1, "play", "X = 5", "800 life");
+  assert.deepEqual(u.size(TINDALOS), [500, 500]);
+  assert.equal(u.g.table.life[0], 3200);
+  assert.equal(u.g.all("stones").filter((id) => u.g.thing(id)!.state.rested).length, 2);
+  assert.equal(start().turns(1, "play", "X = 12").g.table.life[0], 2000);
+  assert.throws(() => start().turns(1, "play", "X = 13"), /never came up/);
+  assert.throws(() => start(300).turns(1, "play", "X = 4"), /never came up/);
+});
+
+test("Tindalos loses a counter when it attacks or blocks, and dies without any", () => {
+  const on = (n: number) => [[TINDALOS, { counters: { limit: n }, arrived: 0 }]] as const;
+  const t = new Table(CARDS, { field: on(2) }).turns(1, "battle", TINDALOS);
+  assert.deepEqual(t.size(TINDALOS), [100, 100]);
+  assert.deepEqual(new Table(CARDS, { field: on(1) }).turns(1, "battle", TINDALOS).names("field"), []);
+  const b = new Table(CARDS, { field: [["Small", { arrived: 0 }]] }, { field: on(5) })
+    .turns(1, "battle", "Small", "block");
+  assert.deepEqual(b.names("field"), [TINDALOS]);
+  assert.deepEqual(counted(b), [4]);
+});
+
+test("Tindalos destroys what it damages", () => {
+  const t = new Table(CARDS, { field: [[TINDALOS, { counters: { limit: 1 } }]] }, { field: ["Big"] });
+  t.hit(TINDALOS, t.find("Big"), 100);
+  assert.deepEqual(t.turns(1).names("field"), [TINDALOS]);
+});
+
+test("the other player's chants cannot aim at Tindalos, but yours can", () => {
+  const field = [[TINDALOS, { counters: { limit: 2 } }]] as const;
+  const bolt = { hand: ["Fire Bolt"], stones: 1 };
+  assert.throws(() => new Table(CARDS, bolt, { field }).turns(1, "play:Fire Bolt"), /never came up/);
+  const own = new Table(CARDS, { ...bolt, field }).turns(1, "play:Fire Bolt");
+  assert.deepEqual(own.names("field"), []);
+});
+
+test("nobody can answer Tindalos when its player has a Cthulhu J-ruler", () => {
+  const start = (field: string[]) => new Table(CARDS, { field, hand: [TINDALOS], stones: 2 },
+    { hand: ["Prideful Mage"], stones: 1, life: 1000 }).turns(1, "play", "X = 1", "1 Prideful Mage");
+  assert.deepEqual(start([]).names("field", 0), []);
+  assert.deepEqual(start(["Cthulhu Lord"]).names("field", 0), ["Cthulhu Lord", TINDALOS]);
+});
+
+test("Tindalos copies itself once a turn, on your turn, with one ruler", () => {
+  const field = [[TINDALOS, { x: 3 }]] as const;
+  const t = new Table(CARDS, { field, stones: 2 }).turns(1, "activate");
+  assert.deepEqual(counted(t), [2, 5]); // its own Limit (3), and 2 more
+  assert.throws(() => t.turns(1, "0 activate"), /never came up/);
+  assert.throws(() => new Table(CARDS, { field, stones: 2 }).turns(1, "activate", "activate"),
+    /never came up/);
+  const two = { field: [...field, "Cthulhu Lord"], stones: 2 };
+  assert.throws(() => new Table(CARDS, two).turns(1, "activate"), /never came up/);
+});
+
+test("a token costs nothing, and is gone once it leaves the field", () => {
+  const field = [[TINDALOS, { x: 3 }]] as const;
+  const t = new Table(CARDS, { field, stones: 1 }).turns(1, "activate");
+  const token = t.g.all("field").at(-1)!;
+  assert.deepEqual(t.g.face(token).cost, { colours: [], generic: 0, x: 0 });
+  t.do(t.g.do({ type: "destroy", id: token }));
+  assert.deepEqual([t.names("field"), t.names("graveyard")], [[TINDALOS], []]);
+});

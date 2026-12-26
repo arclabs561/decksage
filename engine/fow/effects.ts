@@ -3,10 +3,10 @@
 // touches the board, so other cards always get their say.
 
 import { card as option, controlled, offer, yes } from "./play.ts";
-import { has, isJResonator, isJRuler, isResonator, totalCost } from "./rules.ts";
+import { has, isJResonator, isJRuler, isResonator, isSolo, totalCost } from "./rules.ts";
 import type {
   Ability, Act, Aim, Event, EventOf, Face, Forbid, Id, Own, Play, Player, Price, Program, Ref, Replace,
-  Scope, Script, Static, Target, Trigger, Zone,
+  Scope, Script, State, Static, Target, Trigger, Zone,
 } from "./types.ts";
 import { other, playerOf, playerRef } from "./types.ts";
 
@@ -48,6 +48,69 @@ export const remnant: readonly Ability[] = [
   },
 ];
 
+/** Whatever this card damages in the field is destroyed [1138]. */
+export const bane: readonly Ability[] = [
+  keyword("Bane"),
+  {
+    kind: "trigger",
+    when: (s, e) =>
+      e.type === "damage" && e.source === s.self && playerOf(e.target) === null &&
+      isJResonator(s.g.face(e.target as Id)),
+    script: {
+      run: function* (c) { yield* destroy(c, [(c.event as EventOf<"damage">).target as Id]); },
+    },
+  },
+];
+
+/** The other player cannot aim at this with these [1120]. */
+export const barrier = (against: (source: Face) => boolean): readonly Ability[] => [
+  keyword("Barrier"),
+  {
+    kind: "forbid",
+    when: (s, e) =>
+      e.type === "target" && e.id === s.self && e.player !== s.you && against(s.g.face(e.source)),
+  },
+];
+
+const limits = (g: Scope["g"], id: Id): number => g.known(id).state.counters?.["limit"] ?? 0;
+export const limitCounters = (c: At, id = c.self): number => limits(c.g, id);
+
+/** Enters with this many counters, or X, and loses one whenever it attacks or blocks [1118]. */
+export const limit = (count: number | "X"): readonly Ability[] => [
+  keyword("Limit"),
+  {
+    kind: "enters",
+    change: (state) => {
+      const had = state.counters ?? {};
+      const more = count === "X" ? state.x ?? 0 : count;
+      return { ...state, counters: { ...had, limit: (had["limit"] ?? 0) + more } };
+    },
+  },
+  {
+    kind: "trigger",
+    when: (s, e) => (e.type === "attack" || e.type === "block") && e.id === s.self && limits(s.g, s.self) > 0,
+    script: { run: (c) => addCounters(c, [c.self], "limit", -1) },
+  },
+];
+
+/** While this is on the chase, nobody can play anything after it [1008]. */
+export const cannotChase = (when: (s: Scope) => boolean = () => true): Ability => ({
+  kind: "forbid",
+  zones: ["chase"],
+  when: (s, e) => e.type === "answer" && when(s),
+});
+
+export const lifeForX = (each: number, most: number): Ability =>
+  ({ kind: "life for X", each, most: most / each });
+
+/** Text the card has only while its controller has a single ruler [1308]. */
+export const solo = (...abilities: readonly Ability[]): Static => ({
+  kind: "static",
+  layer: "grant",
+  affects: (s, id) => id === s.self && isSolo(s.g, s.you),
+  change: (_, face) => ({ ...face, abilities: [...face.abilities, ...abilities] }),
+});
+
 export const judgment = (cost: string): Ability => ({ kind: "judgment", cost });
 export const awakening = (cost: string): Ability => ({ kind: "awakening", cost });
 export const will = (...colours: readonly string[]): Ability => ({ kind: "will", colours });
@@ -55,7 +118,7 @@ export const will = (...colours: readonly string[]): Ability => ({ kind: "will",
 type Activate = Extract<Own, { kind: "activate" }>;
 /** An ability its controller can play whenever they have priority [905]. */
 export const activate = (
-  label: string, cost: Pick<Activate, "will" | "rest" | "price">, script: Script,
+  label: string, cost: Pick<Activate, "will" | "rest" | "price" | "when" | "once">, script: Script,
 ): Ability => ({ kind: "activate", label, ...cost, script });
 export const banishThis: Price = {
   can: () => true,
@@ -63,6 +126,14 @@ export const banishThis: Price = {
     return (yield* c.g.do({ type: "banish", id: c.self })).length > 0;
   },
 };
+
+export const removeCounter = (name: string): Price => ({
+  can: (c) => (c.g.thing(c.self)?.state.counters?.[name] ?? 0) > 0,
+  pay: function* (c) {
+    return (yield* c.g.do({ type: "counters", id: c.self, name, change: -1 })).length > 0;
+  },
+});
+export const yourTurn = (c: Aim): boolean => c.g.table.active === c.you;
 
 /** When the card enters the field [1140]. */
 export const enter = (
@@ -87,17 +158,20 @@ export const buried = (script: Script): Trigger => ({
 
 /** Raises or lowers ATK and DEF for as long as the card is there. */
 export const adjust = (
-  affects: (s: Scope, id: Id, face: Face) => boolean, atk: number, def = atk,
+  affects: (s: Scope, id: Id, face: Face) => boolean, atk: Amount, def = atk,
 ): Static => ({
   kind: "static",
   layer: "adjust",
   affects: (s, id, face) => s.g.thing(id)!.zone === "field" && affects(s, id, face),
-  change: (_, face) => ({
+  change: (s, face) => ({
     ...face,
-    atk: face.atk === null ? null : face.atk + atk,
-    def: face.def === null ? null : face.def + def,
+    atk: face.atk === null ? null : face.atk + amount(s, atk),
+    def: face.def === null ? null : face.def + amount(s, def),
   }),
 });
+type Amount = number | ((s: Scope) => number);
+const amount = (s: Scope, n: Amount): number => (typeof n === "number" ? n : n(s));
+export const itself = (s: Scope, id: Id): boolean => id === s.self;
 
 /** Edits events of one type before they happen. */
 export const instead = <K extends Event["type"]>(
@@ -177,6 +251,17 @@ export function* toHand(c: At, ids: readonly Id[]): Play {
 /** Puts cards into the field under your control, which is not playing them [1041]. */
 export function* toField(c: At, ids: readonly Id[]): Play {
   yield* c.g.do(...ids.map((id) => ({ type: "move", id, to: "field", as: c.you }) as const));
+}
+
+/** Puts a token into the field that is a copy of this card, choices included [1017.2]. */
+export function* copyToField(c: At, id: Id, more: State): Play {
+  const thing = c.g.thing(id);
+  if (!thing) return; // [1017.4]
+  const { side = 0, awakened = false, x = 0 } = thing.state;
+  const state: State = { side, awakened, x, token: true };
+  const [made] = yield* c.g.do({ type: "token", card: thing.card, player: c.you, state });
+  if (made?.type !== "token") return;
+  yield* c.g.do({ type: "move", id: made.now!, to: "field", as: c.you, state: { ...state, ...more } });
 }
 
 export function* toBottom(c: At, ids: readonly Id[]): Play {

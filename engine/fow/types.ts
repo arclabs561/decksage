@@ -22,7 +22,9 @@ export type Zone =
   | "stones"
   | "chase"
   | "graveyard"
-  | "removed";
+  | "removed"
+  /** Where a token is made, before it is put anywhere [1303.1]. */
+  | "nowhere";
 
 export interface Cost {
   /** One letter per coloured symbol. */
@@ -65,6 +67,9 @@ export interface State {
   readonly arrived?: number;
   /** Whether its [Awakening] cost was paid. */
   readonly awakened?: boolean;
+  /** What was chosen for {X} when it was played. */
+  readonly x?: number;
+  readonly token?: boolean;
   readonly item?: Item;
 }
 
@@ -138,6 +143,10 @@ export type Event =
   | { type: "spend"; what: string }
   /** Playing a card at all. Only ever asked about, to see if something forbids it. */
   | { type: "play"; id: Id; player: Player }
+  /** Aiming at something, and answering what is on the chase. Only asked about too. */
+  | { type: "target"; id: Ref; source: Id; player: Player }
+  | { type: "answer"; player: Player }
+  | { type: "token"; card: string; player: Player; state: State; now?: Id }
   /** Something is now on the chase. `source` is the card itself if it is a spell. */
   | { type: "chase"; source: Id; player: Player; item: Item }
   | { type: "fade"; id: Id }
@@ -192,6 +201,10 @@ export type Own =
   | { readonly kind: "chant"; readonly script: Script }
   | { readonly kind: "judgment"; readonly cost: string }
   | { readonly kind: "awakening"; readonly cost: string }
+  /** What a card enters the field with [702.3c]. */
+  | { readonly kind: "enters"; readonly change: (state: State) => State }
+  /** Up to X of the {1}s can be paid with this much life each instead. */
+  | { readonly kind: "life for X"; readonly each: number; readonly most: number }
   | { readonly kind: "will"; readonly colours: readonly string[] }
   | {
       readonly kind: "activate";
@@ -199,6 +212,9 @@ export type Own =
       readonly will?: string;
       readonly rest?: boolean;
       readonly price?: Price;
+      readonly when?: (c: Aim) => boolean;
+      /** Once a turn: for this card, or for everything of yours with this name. */
+      readonly once?: true | string;
       readonly script: Script;
     };
 
