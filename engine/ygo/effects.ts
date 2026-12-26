@@ -461,8 +461,11 @@ export function* setFromDeck(s: Scope, test: (face: Face) => boolean): Play {
 }
 
 /** Adds an ability that lasts for a while, whatever happens to this card. */
-export function* until(s: Scope, end: "turn" | "battle" | "game", ability: Static | Forbid | Trigger): Play {
-  yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: end } });
+export function* until(
+  s: Scope, end: "turn" | "next turn" | "battle" | "game", ability: Static | Forbid | Trigger,
+): Play {
+  const at = end === "next turn" ? `turn ${s.g.table.turn + 1}` : end;
+  yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: at } });
 }
 
 export const may = (s: Scope, label: string): Play<boolean> => yes(s.you, label);

@@ -144,7 +144,7 @@ export type Event =
   | { type: "moment"; name: Moment }
   | { type: "forget" }
   | {
-      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule";
+      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule" | "draw";
       as?: Player; at?: "top" | "bottom"; state?: State; summon?: How; battle?: boolean;
       from?: Zone; now?: Id;
     }

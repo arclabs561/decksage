@@ -192,3 +192,39 @@ test("when another Harpie returns to the hand, Harpie Conductor returns a Specia
   assert.throws(() => play("Small", "0 yes:use Harpie Lady"), /never came up/);
   assert.throws(() => play("Harpie Lady", "0 yes:use Harpie Lady"), /never came up/);
 });
+
+const QUEEN = "Puppet Queen";
+test("Puppet Queen comes from the hand when the other player adds a monster from the deck, not by drawing", () => {
+  const foe = (found: string) => ({ hand: ["Call Up"], deck: [found, found] });
+  const t = table({ hand: [QUEEN] }, foe("Small")).turns(2, "1 activate:Call Up", `0 yes:use ${QUEEN}`, "0 position:defence");
+  assert.deepEqual(t.names("monster", 0), [QUEEN]);
+  assert.throws(() => table({ hand: [QUEEN] }, foe("Umi")).turns(2, "1 activate:Call Up", `0 yes:use ${QUEEN}`), /never came up/);
+  assert.throws(() => table({ hand: [QUEEN] }, foe("Small")).turns(2, `0 yes:use ${QUEEN}`), /never came up/);
+  const own = { hand: [QUEEN, "Call Up"], deck: ["Small"] };
+  assert.throws(() => table(own).turns(1, "0 activate:Call Up", `0 yes:use ${QUEEN}`), /never came up/);
+});
+
+test("Puppet Queen does not come for a monster added in the damage step", () => {
+  const foe = { monster: ["Sangan"], deck: ["Kuriboh", "Small"] };
+  const battle = table({ monster: ["Middle"], hand: [QUEEN] }, foe);
+  assert.throws(() => battle.turns(1, "battle", "Middle -> Sangan", "1 card:Kuriboh", `yes:use ${QUEEN}`), /never came up/);
+});
+
+test("Puppet Queen summons a knight, and her king makes them all stronger until the end of the next turn", () => {
+  const me = { monster: ["Small", "Harpie Chick"], hand: [QUEEN, "Other Knight"], grave: ["Puppet King"] };
+  const play = (turns: number, king: string) =>
+    table(me).turns(turns, `summon:${QUEEN}`, "Small", `yes:use ${QUEEN}`, king, "position:attack");
+  const atk = (t: Table) => ["Harpie Chick", QUEEN].map((n) => t.g.face(t.find(n, "monster")).atk);
+  assert.deepEqual(atk(play(1, "Puppet King")), [700, 2700]);
+  assert.deepEqual(atk(play(2, "Puppet King")), [700, 1700]);
+  assert.deepEqual(atk(play(1, "Other Knight")), [700, 1700]);
+  assert.throws(() => table({ ...me, hand: [QUEEN], grave: ["Huge"] })
+    .turns(1, `summon:${QUEEN}`, "Small", `yes:use ${QUEEN}`), /never came up/);
+});
+
+test("Puppet Queen's gift is only for the knights that are there", () => {
+  const me = { monster: ["Small"], hand: [QUEEN], grave: ["Puppet King", "Other Knight"], spell: ["Umi"] };
+  const t = table({ ...me, hand: [QUEEN, "Come Back"] }).turns(1, `summon:${QUEEN}`, `yes:use ${QUEEN}`, "Puppet King",
+    "position:attack", "activate:Come Back", "Other Knight", "position:attack");
+  assert.deepEqual(["Puppet King", "Other Knight"].map((n) => t.g.face(t.find(n, "monster")).atk), [3100, 2000]);
+});

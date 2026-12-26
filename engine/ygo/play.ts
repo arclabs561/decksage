@@ -88,7 +88,7 @@ export function* turn(g: Game): Play {
     yield* g.do(...gone.map((id) => ({ type: "move", id, to: "grave", how: "discard" }) as const));
     yield* window(g);
   }
-  yield* g.do({ type: "expire", until: "turn" });
+  yield* g.do({ type: "expire", until: "turn" }, { type: "expire", until: `turn ${g.table.turn}` });
   yield* window(g);
 }
 

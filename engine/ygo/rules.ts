@@ -158,7 +158,7 @@ export function rulebook(library: Library): Rulebook {
           const top = g.zone("deck", e.player).at(-1);
           return top === undefined
             ? [{ type: "lose", player: e.player, reason: "no card left to draw" }]
-            : [{ type: "move", id: top, to: "hand" }];
+            : [{ type: "move", id: top, to: "hand", how: "draw" }];
         },
       },
       cause: { commit: (w, e) => w.table({ cause: e.by }) },

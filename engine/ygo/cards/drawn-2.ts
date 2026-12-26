@@ -1,8 +1,9 @@
 // Ten more cards drawn at random, in the order they were drawn.
 
 import {
-  beforeDamage, byEffect, called, choose, equipThis, faceUp, field, forbid, inDeck, instead, isMonster, linkWith, may,
-  monster, named, on, onceKey, outsideDamage, search, specialSummoned, spellRoom, summoned, target, toHand,
+  beforeDamage, byEffect, called, canSummon, change, choose, equipThis, faceUp, field, forbid,
+  grave, inDeck, instead, isMonster, linkWith, may, monster, named, on, onceKey, outsideDamage,
+  printed, search, specialSummoned, spellRoom, summon, summoned, target, toHand, until,
   whileEquipped, whose, yours,
 } from "../effects.ts";
 import type { Face, Id, Program, Scope } from "../effects.ts";
@@ -20,6 +21,11 @@ const harpies = (s: Scope, { ids, battle }: { ids: readonly Id[]; battle?: boole
 /** Your spells and traps that can be destroyed to save them. */
 const spare = (s: Scope, ids: readonly Id[]): Id[] =>
   field(s, s.you, "spell").filter((id) => !ids.includes(id) && s.g.allows({ type: "destroy", id }));
+
+const isEarthWarrior = (f: Face): boolean => f.attribute === "EARTH" && f.race === "Warrior";
+/** The Level 7 ones you could summon from your hand or graveyard. */
+const knights = (s: Scope): Id[] => [...s.g.zone("hand", s.you), ...grave(s, s.you)]
+  .filter((id) => isEarthWarrior(s.g.face(id)) && s.g.face(id).level === 7 && canSummon(s, id));
 
 export const drawn2 = {
   "The Man with the Mark": [
@@ -77,5 +83,30 @@ export const drawn2 = {
         run: (c) => toHand(c, target(c)),
       },
       { optional: true }),
+  ],
+
+  "Puppet Queen": [
+    on("move",
+      (s, e) => e.from === "deck" && e.to === "hand" && e.how !== "draw" && whose(s, e.now!) !== s.you &&
+        isMonster(printed(s.g, e.now!)),
+      {
+        if: (s) => outsideDamage(s) && canSummon(s, s.self),
+        *run(c) {
+          yield* summon(c, c.self);
+        },
+      },
+      { optional: true, zones: ["hand"] }),
+    summoned({
+      once: "name",
+      if: (s) => knights(s).length > 0,
+      *run(c) {
+        const [id] = yield* choose(c, "summon", knights(c));
+        const now = id === undefined ? undefined : yield* summon(c, id);
+        if (now === undefined || c.g.face(now).name !== "Puppet King") return;
+        const all = field(c, c.you).filter((m) => isEarthWarrior(c.g.face(m)));
+        yield* until(c, "next turn",
+          change("adjust", (_, __, m) => all.includes(m), (_, f) => ({ atk: (f.atk ?? 0) + 1000 })));
+      },
+    }),
   ],
 } satisfies Record<string, Program>;
