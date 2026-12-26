@@ -174,6 +174,8 @@ export interface Writer<T extends Types> {
   /** For things that are not cards. */
   remove(id: Id): void;
   state(id: Id, change: Partial<T["state"]>): void;
+  /** Makes a thing the newest where it is, for effects that apply in order of age. */
+  renew(id: Id): void;
   control(id: Id, player: Player): void;
   table(change: Partial<T["table"]>): void;
   last(effect: Lasting<T>): void;
@@ -493,6 +495,11 @@ export class Game<T extends Types> {
       state: (id, change) => {
         const thing = must(id);
         world().things.set(id, { ...thing, state: { ...thing.state, ...change } });
+      },
+      renew: (id) => {
+        const thing = must(id);
+        const w = world();
+        w.things.set(id, { ...thing, since: ++w.clock });
       },
       control: (id, controller) => {
         const thing = must(id);
