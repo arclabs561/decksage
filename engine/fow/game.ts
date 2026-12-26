@@ -39,7 +39,7 @@ export function newGame(match: Match): FowGame {
   if (refused.length) throw new Error(`no program for: ${refused.join("; ")}`);
   return new Game<Fow>(rulebook(match.library), {
     turn: 0, active: match.arranged?.first ?? 0, phase: "setup", life: [4000, 4000],
-    battle: null, lost: [], spent: [], astral: [[], []], answered: false,
+    battle: null, lost: [], spent: [], used: [], astral: [[], []], answered: false,
   }, match.seed);
 }
 

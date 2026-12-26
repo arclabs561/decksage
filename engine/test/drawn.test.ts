@@ -179,3 +179,26 @@ test("Riven Emotion's player gains the life it takes", () => {
   const t = new Table(CARDS, { field: [[RIVEN, { arrived: 0 }]], life: 1000 }).turns(1, "battle", RIVEN);
   assert.deepEqual(t.g.table.life, [1400, 3600]);
 });
+
+test("Yggdrasil saves its player once a game, and fetches Alice and the blade", () => {
+  const start = () => new Table(CARDS, { field: [["Big", { arrived: 0 }]] }, {
+    ruler: "Yggdrasil, the World Tree", life: 300, hand: ["Blade"], deck: ["Avatar", ...Array(9).fill("Small")],
+  });
+  const names = ["Avatar of the Seven Lands, Alice", "Blade of the Seven Lands, Excalibur X"];
+  const t = start().turns(1, "battle", "attack player", "yes", names[0]!, names[1]!);
+  assert.deepEqual([t.g.table.life[1], t.names("field", 1).sort()], [100, names]);
+  t.hit("Big", "p1", 900);
+  assert.equal(t.g.table.life[1], -800);
+  const u = start().turns(1, "battle", "attack player");
+  assert.deepEqual([u.g.table.life[1], u.names("field", 1)], [100, []]);
+});
+
+test("Yggdrasil does not save its player from their own cards, or from lost life", () => {
+  const start = () => new Table(CARDS, { field: ["Big"], ruler: "Yggdrasil, the World Tree", life: 300 });
+  const t = start();
+  t.hit("Big", "p0", 900);
+  assert.equal(t.g.table.life[0], -600);
+  const u = start();
+  u.do(u.g.do({ type: "life", player: 0, change: -300 }));
+  assert.equal(u.g.table.life[0], 0);
+});

@@ -2,11 +2,12 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, bane, banishThis, barrier, buried, cancel, cannotChase, card, chant, choose,
-  copyToField, drain, draw, enter, enterPaid, field, flying, inGraveyard, isChant, isJRuler,
-  isResonator, itself, jRulers, lasting, lifeForX, limit, limitCounters, mine, pays, pierce,
-  precision, prevent, quickcast, removeCounter, search, shuffle, solo, spell, target, toField,
-  toHand, totalCost, type Face, yours, yourTurn,
+  activate, adjust, asRuler, bane, banishThis, barrier, buried, cancel, cannotChase, card, chant,
+  choose, copyToField, drain, draw, enter, enterPaid, field, flying, inGraveyard, isChant,
+  isJRuler, isResonator, itself, jRulers, lasting, lifeForX, limit, limitCounters, may, mine,
+  pays, pierce, precision, prevent, quickcast, removeCounter, ruler, search, shuffle, solo, spell,
+  surviveOnce, target, toField, toHand, totalCost, type Event, type Face, type Id, yours,
+  yourTurn,
 } from "../effects.ts";
 
 export const drawn = {
@@ -70,4 +71,18 @@ export const drawn = {
       yield* toHand(c, yield* choose(c, "return to hand", others, 0, 1));
     } }),
   ),
+
+  "Yggdrasil, the World Tree": ruler([
+    asRuler(surviveOnce(100, function* (c) {
+      if (!(yield* may(c, "search for the Seven Lands"))) return [];
+      const found: Id[] = [];
+      for (const name of ["Avatar of the Seven Lands, Alice", "Blade of the Seven Lands, Excalibur X"]) {
+        found.push(...(yield* search(c, (f) => f.name === name, 1, ["deck", "hand"])));
+      }
+      return [
+        ...found.map((id): Event => ({ type: "move", id, to: "field", as: c.you })),
+        { type: "shuffle", zone: "deck", player: c.you },
+      ];
+    })),
+  ]),
 };

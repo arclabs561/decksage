@@ -109,6 +109,8 @@ export interface Table {
   readonly lost: readonly { player: Player; reason: string }[];
   /** Things that can be done once a turn, and have been. */
   readonly spent: readonly string[];
+  /** Things that can happen once a game, and have. */
+  readonly used: readonly string[];
   /** Rulers that can no longer do judgment, by name [1024.4]. */
   readonly astral: readonly [readonly string[], readonly string[]];
   /** Whether the player being attacked has played anything this battle [803.3]. */
@@ -132,7 +134,7 @@ export type Event =
   | { type: "banish"; id: Id }
   | { type: "discard"; id: Id }
   | { type: "cancel"; id: Id }
-  | { type: "damage"; source: Id; target: Ref; amount: number; battle?: boolean }
+  | { type: "damage"; source: Id; target: Ref; amount: number; battle?: boolean; leaves?: number }
   | { type: "life"; player: Player; change: number }
   | { type: "counters"; id: Id; name: string; change: number }
   | { type: "rest"; id: Id }
@@ -143,7 +145,7 @@ export type Event =
   | { type: "clean" }
   | { type: "shuffle"; zone: Zone; player: Player }
   | { type: "stone"; player: Player; ruler: Id }
-  | { type: "spend"; what: string }
+  | { type: "spend"; what: string; game?: true }
   /** Playing a card at all. Only ever asked about, to see if something forbids it. */
   | { type: "play"; id: Id; player: Player }
   /** Aiming at something, and answering what is on the chase. Only asked about too. */

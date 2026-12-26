@@ -202,6 +202,25 @@ export const instead = <K extends Event["type"]>(
   instead: (s, e) => edit(s, e as EventOf<K>),
 });
 
+/** Text on a ruler that works while it is in the ruler area. */
+export const asRuler = (ability: Replace): Replace => ({ ...ability, zones: ["ruler"] });
+
+/**
+ * The first time in the game that the other player's damage would end it, this
+ * much life is left instead, and `then` can add to what happens.
+ */
+export const surviveOnce = (
+  leaves: number, then: (c: At) => Play<readonly Event[]>,
+): Replace =>
+  instead("damage", (s, e) => {
+    const life = s.g.table.life[s.you];
+    return e.target === playerRef(s.you) && e.amount >= life &&
+      s.g.known(e.source).controller !== s.you && !s.g.table.used.includes(`survive ${s.you}`);
+  }, function* (s, e) {
+    const used: Event = { type: "spend", what: `survive ${s.you}`, game: true };
+    return [{ ...e, leaves }, used, ...(yield* then(s))];
+  }, "limit");
+
 /** Stops damage that would be dealt, all of it [1018]. */
 export const prevent = (when: (s: Scope, e: EventOf<"damage">) => boolean): Replace =>
   instead("damage", when, function* () { return []; }, "prevent");

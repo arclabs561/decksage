@@ -214,7 +214,10 @@ export function rulebook(library: Library): Rulebook {
       damage: {
         commit: (w, e, g) => {
           const player = playerOf(e.target);
-          if (player !== null) return w.table({ life: lifeAfter(g, player, -e.amount) });
+          if (player !== null) {
+            const change = e.leaves === undefined ? -e.amount : e.leaves - g.table.life[player];
+            return w.table({ life: lifeAfter(g, player, change) });
+          }
           const id = e.target as Id;
           w.state(id, { damage: (g.thing(id)!.state.damage ?? 0) + e.amount });
         },
@@ -252,7 +255,10 @@ export function rulebook(library: Library): Rulebook {
           return call;
         },
       },
-      spend: { commit: (w, e, g) => w.table({ spent: [...g.table.spent, e.what] }) },
+      spend: {
+        commit: (w, e, g) => w.table(
+          e.game ? { used: [...g.table.used, e.what] } : { spent: [...g.table.spent, e.what] }),
+      },
       play: {},
       target: {},
       answer: {},

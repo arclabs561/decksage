@@ -16,6 +16,7 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
   "Riven Emotion: Compassion and Indifference": resonator(
     "Riven Emotion: Compassion and Indifference", 400, 400,
     { cost: "{W}{R}{U}{G}{B}", attributes: ["W", "R", "U", "G", "B"] }),
+  "Yggdrasil, the World Tree": facts({ name: "Yggdrasil, the World Tree", types: ["Ruler"] }),
 };
 
 export const CARDS: [string, Entry][] = [
@@ -28,4 +29,6 @@ export const CARDS: [string, Entry][] = [
   ["Costly", vanilla(resonator("Costly", 100, 100, { cost: "{5}" }))],
   ["Cthulhu Lord", vanilla(facts(
     { name: "Cthulhu Lord", types: ["J-Ruler"], races: ["Cthulhu"], atk: 500, def: 500 }))],
+  ["Avatar", vanilla(resonator("Avatar of the Seven Lands, Alice", 100, 100))],
+  ["Blade", vanilla(facts({ name: "Blade of the Seven Lands, Excalibur X", types: ["Regalia"], cost: "{1}" }))],
 ];
