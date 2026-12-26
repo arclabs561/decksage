@@ -30,6 +30,13 @@ test-last-failed:
     #!/usr/bin/env bash
     . .venv/bin/activate && pytest --lf
 
+# Type-check and test the TypeScript card engine (needs Node 22.18 or later)
+test-engine:
+    #!/usr/bin/env bash
+    set -e
+    npx --yes -p typescript@6.0.3 tsc -p engine
+    node --test 'engine/test/*.test.ts'
+
 # Run tests with coverage
 test-cov nproc='':
     #!/usr/bin/env bash
@@ -89,7 +96,7 @@ lint-go:
         echo "golangci-lint not installed locally (runs in CI)"
     fi
 
-# Run all linters and type checks (Python + Go + architecture)
+# Run all linters and type checks (Python + Go + architecture + card engine)
 check-all:
     #!/usr/bin/env bash
     set -e
@@ -104,6 +111,9 @@ check-all:
     echo ""
     echo "=== Architecture checks ==="
     just check-architecture
+    echo ""
+    echo "=== Card engine ==="
+    just test-engine
     echo ""
     echo "All checks passed."
 
