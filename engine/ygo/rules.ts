@@ -1,0 +1,226 @@
+// What each event does, what order effects apply in, and what cannot happen.
+
+import type {
+  Event, EventOf, Face, Facts, Game, Id, Player, Program, Rulebook, State, Zone,
+} from "./types.ts";
+import { other } from "./types.ts";
+
+/** A card and what it does. `program` is missing only if nobody has written one. */
+export interface Entry {
+  readonly facts: Facts;
+  readonly program?: Program;
+}
+export type Library = ReadonlyMap<string, Entry>;
+
+export const ROOM = 5;
+
+export const isMonster = (f: Facts): boolean => f.kinds.includes("Monster");
+export const isSpell = (f: Facts): boolean => f.kinds.includes("Spell");
+export const isTrap = (f: Facts): boolean => f.kinds.includes("Trap");
+
+export const onField = (zone: string | undefined): boolean => zone === "monster" || zone === "spell";
+
+export const controlled = (g: Game, player: Player, zone: Zone): Id[] =>
+  g.all(zone).filter((id) => g.thing(id)!.controller === player);
+
+/** What a card is, even if it is face-down. */
+export const printed = (g: Game, id: Id): Face => g.rulebook.base({ ...g.known(id), state: {} });
+
+const NOTHING: Face = {
+  name: "", kinds: [], attribute: null, race: null, level: null, atk: null, def: null,
+  abilities: [],
+};
+const HIDDEN: Face = { ...NOTHING, name: "face-down card" };
+
+/** Negation first, because a negated card's other effects never apply. */
+const LAYERS = ["negate", "control", "kind", "set", "adjust"];
+
+export function rulebook(library: Library): Rulebook {
+  const faces = new Map<string, Face>();
+  const faceOf = (card: string): Face => {
+    let face = faces.get(card);
+    if (!face) {
+      const entry = library.get(card);
+      if (!entry) throw new Error(`no such card: ${card}`);
+      faces.set(card, (face = { ...entry.facts, abilities: entry.program ?? [] }));
+    }
+    return face;
+  };
+
+  const book: Rulebook = {
+    layers: LAYERS,
+    always: [],
+    base: (thing) =>
+      !thing.card ? NOTHING : thing.state.down ? HIDDEN : faceOf(thing.card),
+    reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain",
+    works: (thing, ability) => {
+      const zones = "zones" in ability ? ability.zones : undefined;
+      if (zones) return zones.includes(thing.zone);
+      return thing.zone === "monster" || (thing.zone === "spell" && thing.state.live === true);
+    },
+
+    impossible: (g, e) => {
+      switch (e.type) {
+        case "move":
+        case "turn over":
+        case "doom":
+          return !g.thing(e.id);
+        case "destroy":
+          return !onField(g.thing(e.id)?.zone);
+        case "summon":
+          return !g.thing(e.id) || controlled(g, e.as, "monster").length >= ROOM;
+        case "flip":
+        case "open":
+          return !g.thing(e.id)?.state.down;
+        case "link":
+          return !g.thing(e.id) || !g.thing(e.to);
+        case "control":
+          return !g.thing(e.id) || controlled(g, e.player, "monster").length >= ROOM;
+        case "damage":
+          return e.amount <= 0;
+        case "negate":
+          return !g.thing(e.link);
+        case "negate summon":
+          return !g.table.attempt;
+        default:
+          return false;
+      }
+    },
+
+    // Nothing in the rules orders these, so the player it happens to does.
+    *pick(g, e, edits) {
+      const player = "player" in e ? e.player : "id" in e ? g.known(e.id).controller : g.table.active;
+      const options = edits.map((f) => ({
+        kind: "effect", label: g.face(f.scope.self).name, data: { id: f.scope.self },
+      }));
+      const [chosen] = yield { player, kind: "which effect first", options, least: 1, most: 1 };
+      return edits[chosen!]!;
+    },
+
+    events: {
+      setup: {
+        commit: (w, e) => {
+          for (const player of [0, 1] as const) {
+            for (const name of e.decks[player]!.main) w.create(name, player, "deck", {});
+            for (const name of e.decks[player]!.extra) w.create(name, player, "extra", {});
+            if (e.shuffle) w.shuffle("deck", player);
+          }
+          if (e.shuffle) w.table({ active: w.random(2) as Player });
+        },
+      },
+      turn: {
+        commit: (w, _, g) => {
+          const { turn, active } = g.table;
+          w.table({ turn: turn + 1, active: turn === 0 ? active : other(active), spent: [] });
+        },
+      },
+      phase: { commit: (w, e) => w.table({ phase: e.name }) },
+      moment: { commit: (w, e) => w.table({ moment: e.name }) },
+      forget: { commit: (w) => w.table({ recent: [] }) },
+      move: {
+        commit: (w, e, g) => {
+          const from = g.thing(e.id)!.zone as Zone;
+          const controller = e.as ?? g.thing(e.id)!.owner;
+          const state: State = onField(e.to)
+            ? { arrived: g.table.turn, home: controller, ...e.state }
+            : e.state ?? {};
+          const how = { controller, ...(e.at ? { at: e.at } : {}) };
+          return { ...e, from, now: w.move(e.id, e.to, state, how) };
+        },
+      },
+      draw: {
+        split: (g, e) => {
+          const top = g.zone("deck", e.player).at(-1);
+          return top === undefined
+            ? [{ type: "lose", player: e.player, reason: "no card left to draw" }]
+            : [{ type: "move", id: top, to: "hand" }];
+        },
+      },
+      lose: {
+        commit: (w, e, g) =>
+          w.table({ lost: [...g.table.lost, { player: e.player, reason: e.reason }] }),
+      },
+      destroy: {
+        split: (_, e) => [{
+          type: "move", id: e.id, to: e.to ?? "grave", how: "destroy",
+          ...(e.battle ? { battle: true } : {}),
+        }],
+      },
+      doom: { commit: (w, e) => w.state(e.id, { doomed: true }) },
+      damage: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, -e.amount) }) },
+      life: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, e.change) }) },
+      attempt: {
+        commit: (w, e) =>
+          w.table({ attempt: { id: e.id, how: e.how, player: e.player, negated: false } }),
+      },
+      "negate summon": {
+        commit: (w, _, g) => w.table({ attempt: { ...g.table.attempt!, negated: true } }),
+      },
+      "attempt over": { commit: (w) => w.table({ attempt: null }) },
+      summon: {
+        split: (_, e) => [{
+          type: "move", id: e.id, to: "monster", as: e.as, summon: e.how,
+          state: { pos: e.pos, ...(e.how === "set" ? { down: true } : {}) },
+        }],
+      },
+      flip: {
+        commit: (w, e, g) =>
+          w.state(e.id, { down: false, pos: e.pos, ...(e.summon ? { turned: g.table.turn } : {}) }),
+      },
+      "turn over": { commit: (w, e, g) => w.state(e.id, { pos: e.pos, turned: g.table.turn }) },
+      open: { commit: (w, e, g) => w.state(e.id, { down: false, arrived: g.table.turn }) },
+      live: {
+        commit: (w, e) => {
+          w.state(e.id, { live: true });
+          w.renew(e.id);
+        },
+      },
+      link: { commit: (w, e) => w.state(e.id, { linked: e.to }) },
+      control: { commit: (w, e) => w.control(e.id, e.player) },
+      activate: {},
+      chain: { commit: (w, e) => void w.create("", e.player, "chain", { item: e.item }) },
+      negate: {
+        commit: (w, e, g) => w.state(e.link, { item: { ...g.thing(e.link)!.state.item!, negated: true } }),
+      },
+      fade: { commit: (w, e) => w.remove(e.id) },
+      attack: {
+        commit: (w, e, g) => {
+          w.state(e.id, { attacked: g.table.turn });
+          w.table({ battle: { attacker: e.id, target: e.target } });
+        },
+      },
+      aim: { commit: (w, e, g) => w.table({ battle: { ...g.table.battle!, target: e.target } }) },
+      "battle over": {
+        commit: (w) => {
+          w.table({ battle: null });
+          w.expire("battle");
+        },
+      },
+      lasting: { commit: (w, e) => w.last(e.effect) },
+      expire: { commit: (w, e) => w.expire(e.until) },
+      spend: { commit: (w, e, g) => w.table({ spent: [...g.table.spent, e.what] }) },
+      shuffle: { commit: (w, e) => w.shuffle(e.zone, e.player) },
+    },
+  };
+
+  // Players respond to what has just happened, so the events that cards talk
+  // about are kept until the next chance to respond has passed.
+  for (const type of ["move", "attack", "flip"] as const) {
+    const rule = book.events[type] as { commit(w: unknown, e: Event, g: Game): Event | void };
+    const { commit } = rule;
+    (book.events as Record<string, object>)[type] = {
+      commit: (w: { table(change: object): void }, e: EventOf<typeof type>, g: Game) => {
+        const after = commit(w, e, g) ?? e;
+        w.table({ recent: [...g.table.recent, after] });
+        return after;
+      },
+    };
+  }
+  return book;
+}
+
+function lifeAfter(g: Game, player: Player, change: number): readonly [number, number] {
+  const life: [number, number] = [...g.table.life];
+  life[player] = Math.max(0, life[player] + change);
+  return life;
+}

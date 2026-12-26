@@ -11,13 +11,15 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 test("the core imports nothing and uses no word of any game", () => {
   const core = read("core/core.ts");
   assert.doesNotMatch(core, /^import/m);
-  assert.doesNotMatch(core, /resonator|ruler|stone|chase|graveyard|damage|draw|battle|\blife\b|\bfield\b/i);
+  assert.doesNotMatch(core, /resonator|ruler|stone|chase|graveyard|damage|draw|battle|\blife\b|\bfield\b|monster|spell|\btrap|summon|\bgrave/i);
 });
 
 test("card programs import only the shared effects", () => {
-  for (const file of readdirSync(new URL("../fow/cards/", import.meta.url))) {
-    const from = [...read(`fow/cards/${file}`).matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(from)], ["../effects.ts"], file);
+  for (const game of ["fow", "ygo"]) {
+    for (const file of readdirSync(new URL(`../${game}/cards/`, import.meta.url))) {
+      const from = [...read(`${game}/cards/${file}`).matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual([...new Set(from)], ["../effects.ts"], file);
+    }
   }
 });
 

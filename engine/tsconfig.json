@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["core", "fow"]
+  "include": ["core", "fow", "ygo"]
 }

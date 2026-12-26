@@ -1,0 +1,91 @@
+// Setting up a duel, playing it to the end, and what each player can see.
+
+import { Game } from "../core/core.ts";
+import { Over, turn } from "./play.ts";
+import type { Library } from "./rules.ts";
+import { controlled, printed, rulebook } from "./rules.ts";
+import type { Game as Duel, Id, Play, Player, Setup, Ygo, Zone } from "./types.ts";
+import { other } from "./types.ts";
+
+export interface Outcome {
+  readonly winner: Player | null;
+  readonly turns: number;
+  readonly reason: string;
+  readonly life: readonly [number, number];
+}
+
+export interface Match {
+  readonly library: Library;
+  readonly decks: readonly [Setup, Setup];
+  readonly seed: number;
+  /** Plays the decks in the order given, top card last, with this player first. */
+  readonly arranged?: { readonly first: Player };
+}
+
+/** Cards that nobody has written a program for. */
+export function missing(library: Library, decks: readonly Setup[]): string[] {
+  const names = new Set(decks.flatMap((d) => [...d.main, ...d.extra]));
+  return [...names].filter((name) => !library.get(name)?.program).sort();
+}
+
+export function newGame(match: Match): Duel {
+  const refused = missing(match.library, match.decks);
+  if (refused.length) throw new Error(`no program for: ${refused.join("; ")}`);
+  return new Game<Ygo>(rulebook(match.library), {
+    turn: 0, active: match.arranged?.first ?? 0, phase: "draw", moment: "open",
+    life: [8000, 8000], attempt: null, battle: null, lost: [], spent: [], recent: [],
+  }, match.seed);
+}
+
+export function* playGame(g: Duel, match: Match): Play<Outcome> {
+  yield* g.do({ type: "setup", decks: match.decks, shuffle: !match.arranged });
+  for (const player of [0, 1] as const) {
+    for (let i = 0; i < 5; i++) yield* g.do({ type: "draw", player });
+  }
+  yield* g.do({ type: "forget" });
+  g.takeFired();
+  try {
+    for (;;) yield* turn(g);
+  } catch (error) {
+    if (!(error instanceof Over)) throw error;
+  }
+  const { lost, turn: turns, life } = g.table;
+  const losers = new Set(lost.map((l) => l.player));
+  const winner = losers.size === 2 ? null : other(lost[0]!.player);
+  return { winner, turns, life, reason: lost[0]!.reason };
+}
+
+/** What one player can see. Hidden cards are only counted, or shown as face-down. */
+export function observe(g: Duel, player: Player): Record<string, unknown> {
+  const show = (id: Id) => {
+    const thing = g.thing(id)!;
+    const own = thing.controller === player && thing.state.down;
+    const { abilities: _, claimed: __, ...face } = own ? printed(g, id) : g.face(id);
+    const { down = false, pos, linked } = thing.state;
+    return { id, ...face, down, pos, linked };
+  };
+  const side = (p: Player) => {
+    const cards = (zone: Zone) => controlled(g, p, zone).map(show);
+    return {
+      life: g.table.life[p],
+      hand: g.zone("hand", p).length,
+      deck: g.zone("deck", p).length,
+      extra: g.zone("extra", p).length,
+      monsters: cards("monster"),
+      spells: cards("spell"),
+      grave: g.zone("grave", p).map(show),
+      banished: g.zone("banished", p).map(show),
+    };
+  };
+  const { turn: turns, phase, active, battle } = g.table;
+  return {
+    turn: turns, phase, myTurn: active === player, battle,
+    hand: g.zone("hand", player).map(show),
+    me: side(player),
+    opponent: side(other(player)),
+    chain: g.all("chain").map((id) => {
+      const { source, card, targets } = g.thing(id)!.state.item!;
+      return { name: g.face(source).name, card, targets, mine: g.thing(id)!.controller === player };
+    }),
+  };
+}

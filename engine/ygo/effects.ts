@@ -1,0 +1,197 @@
+// What cards are written with: common abilities, things to target, and verbs.
+// A card program needs only this file. Every verb proposes events; none of them
+// touches the board, so other cards always get their say.
+
+import { card as option, yes } from "./play.ts";
+import { ROOM, controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
+import type {
+  Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Play, Player, Position, Program,
+  Scope, Static, Target, Trigger, Zone,
+} from "./types.ts";
+import { other } from "./types.ts";
+
+export { isMonster, isSpell, isTrap, onField, other, printed };
+export type { Ability, Act, Effect, Face, Id, Play, Player, Program, Scope };
+
+// Cards ----------------------------------------------------------------------
+
+/** A spell or trap that leaves once it has done its work. */
+export const once = (effect: Effect, ...rest: readonly Ability[]): Program =>
+  [{ kind: "card", effect, stays: false }, ...rest];
+
+/** A spell or trap that stays on the field. */
+export const stays = (effect: Partial<Effect>, ...rest: readonly Ability[]): Program =>
+  [{ kind: "card", effect: { run: function* () {}, ...effect }, stays: true }, ...rest];
+
+/** A spell that is put on a monster, and changes it from there. */
+export const equip = (to: Target, ...rest: readonly Ability[]): Program =>
+  stays({
+    targets: [to],
+    run: function* (c) {
+      for (const id of target(c)) yield* link(c, id);
+    },
+  }, { kind: "equip" }, ...rest);
+
+// Abilities ------------------------------------------------------------------
+
+type When<K extends Event["type"]> = (s: Scope, e: EventOf<K>) => boolean;
+
+/** An effect that starts a chain when something happens. */
+export const on = <K extends Event["type"]>(
+  type: K, when: When<K>, effect: Effect, more: { optional?: boolean; zones?: Zone[] } = {},
+): Trigger => ({
+  kind: "trigger", effect, ...more, when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+});
+
+/** Something that just happens, with no chain. */
+export const then = <K extends Event["type"]>(
+  type: K, when: When<K>, run: (c: Act) => Play,
+): Trigger => ({ ...on(type, when, { run }), quiet: true });
+
+export const flip = (effect: Effect): Trigger => on("flip", (s, e) => e.id === s.self, effect);
+
+/** When this card goes from the field to the graveyard. */
+export const sentToGrave = (effect: Effect, optional = false): Trigger =>
+  on("move", (s, e) => e.now === s.self && e.to === "grave" && onField(e.from), effect,
+    { optional, zones: ["grave"] });
+
+export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid => ({
+  kind: "forbid", when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+});
+
+/** Changes what cards on the field are for as long as this one is there. */
+const change = (
+  layer: string,
+  affects: (s: Scope, face: Face, id: Id) => boolean,
+  to: (s: Scope, face: Face) => Partial<Face>,
+): Static => ({
+  kind: "static",
+  layer,
+  affects: (s, id, face) => {
+    const thing = s.g.thing(id)!;
+    return onField(thing.zone) && !thing.state.down && affects(s, face, id);
+  },
+  change: (s, face) => ({ ...face, ...to(s, face) }),
+});
+
+/** Takes away what these cards do. What they activate still can be, for nothing. */
+export const negates = (affects: (s: Scope, face: Face, id: Id) => boolean): Static =>
+  change("negate", affects, (_, face) => ({
+    negated: true,
+    abilities: face.abilities.filter((a) =>
+      a.kind === "trigger" ? !a.quiet : !["static", "replace", "forbid"].includes(a.kind)),
+  }));
+
+export const linked = (s: Scope): Id | undefined => s.g.known(s.self).state.linked;
+
+export const takesControl: Static =
+  change("control", (s, _, id) => id === linked(s), (s) => ({ claimed: s.you }));
+
+// Targets --------------------------------------------------------------------
+
+type Test = (s: Scope, face: Face, id: Id) => boolean;
+const at = (zone: Zone) => (test: Test = () => true): Target =>
+  ({ zone, ok: (s, id) => test(s, s.g.face(id), id) });
+export const monster = at("monster");
+export const spellOrTrap = at("spell");
+export const inGrave = (test: Test): Target => at("grave")((s, f, id) => isMonster(f) && test(s, f, id));
+
+export const yours = (s: Scope, id: Id): boolean => s.g.thing(id)?.controller === s.you;
+export const faceUp = (s: Scope, id: Id): boolean => !s.g.thing(id)?.state.down;
+
+/** An effect's targets, without those that are no longer legal. */
+export const target = (c: Act, which = 0): readonly Id[] => c.targets[which] ?? [];
+
+// Costs ----------------------------------------------------------------------
+
+type Cost = NonNullable<Effect["cost"]>;
+export const payLife = (amount: (life: number) => number): Cost => ({
+  can: (s) => s.g.table.life[s.you] >= amount(s.g.table.life[s.you]),
+  *pay(s) {
+    yield* s.g.do({ type: "life", player: s.you, change: -amount(s.g.table.life[s.you]) });
+  },
+});
+export const discardThis: Cost = {
+  can: (s) => s.g.thing(s.self)?.zone === "hand",
+  *pay(s) {
+    yield* s.g.do({ type: "move", id: s.self, to: "grave", how: "discard" });
+  },
+};
+
+// Verbs ----------------------------------------------------------------------
+
+export const field = (s: Scope, player: Player, zone: "monster" | "spell" = "monster"): Id[] =>
+  controlled(s.g, player, zone);
+export const room = (s: Scope): boolean => field(s, s.you).length < ROOM;
+
+/** The chain link this card answers, if it is a spell or trap being activated. */
+export const cardActivated = (s: Scope): Id | undefined => {
+  const item = (id: Id) => s.g.thing(id)!.state.item!;
+  const below = s.g.all("chain").findLast((id) => item(id).source !== s.self);
+  return below !== undefined && item(below).card ? below : undefined;
+};
+
+export function* destroy(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => ({ type: "destroy", id }) as const));
+}
+
+/** Negates a link of the chain and destroys its card. */
+export function* negateAndDestroy(s: Scope, chainLink: Id): Play {
+  const { source } = s.g.thing(chainLink)!.state.item!;
+  yield* s.g.do({ type: "negate", link: chainLink });
+  yield* destroy(s, [source]);
+}
+
+/** Negates the summon being tried and destroys the monster. */
+export function* negateSummon(s: Scope): Play {
+  const { id } = s.g.table.attempt!;
+  yield* s.g.do({ type: "negate summon" }, { type: "move", id, to: "grave", how: "destroy" });
+}
+
+export function* gainLife(s: Scope, player: Player, change: number): Play {
+  yield* s.g.do({ type: "life", player, change });
+}
+
+export function* turnUp(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) =>
+    ({ type: "flip", id, pos: s.g.thing(id)!.state.pos ?? "defence" }) as const));
+}
+
+/** Summons by an effect, and returns what the monster is now. */
+export function* summon(
+  s: Scope, id: Id, pos: Position = "attack", as = s.you, how: How = "special",
+): Play<Id | undefined> {
+  const done = yield* s.g.do({ type: "summon", id, how, as, pos });
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+export function* link(s: Scope, to: Id): Play {
+  yield* s.g.do({ type: "link", id: s.self, to });
+}
+
+/** Takes a card from the deck to the hand, and shuffles. */
+export function* search(s: Scope, test: (face: Face) => boolean): Play<Id | undefined> {
+  const found = s.g.zone("deck", s.you).filter((id) => test(s.g.face(id)));
+  const [id] = yield* choose(s, "add to hand", found);
+  if (id === undefined) return undefined;
+  const done = yield* s.g.do({ type: "move", id, to: "hand" });
+  yield* s.g.do({ type: "shuffle", zone: "deck", player: s.you });
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+/** Adds an ability that lasts for a while, whatever happens to this card. */
+export function* until(s: Scope, end: "turn" | "battle", ability: Static | Forbid): Play {
+  yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: end } });
+}
+
+export const may = (s: Scope, label: string): Play<boolean> => yes(s.you, label);
+
+/** Has a player pick some of these cards, and returns them in the order picked. */
+export function* choose(
+  s: Scope, kind: string, ids: readonly Id[], least = 1, most = least, player = s.you,
+): Play<Id[]> {
+  if (ids.length <= least) return [...ids];
+  const options = ids.map((id) => option(s.g, id, player));
+  const picked = yield { player, kind, options, least, most: Math.min(most, ids.length) };
+  return picked.map((i) => ids[i]!);
+}

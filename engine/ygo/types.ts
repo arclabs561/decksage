@@ -1,0 +1,215 @@
+// The words Yu-Gi-Oh! uses, and the facts and behaviour a card can have.
+
+import type * as Core from "../core/core.ts";
+import type { Id, Play, Player } from "../core/core.ts";
+
+export type { Id, Play, Player };
+export const other = (p: Player): Player => (p === 0 ? 1 : 0);
+
+export type Zone =
+  | "deck"
+  | "extra"
+  | "hand"
+  | "monster"
+  | "spell"
+  | "grave"
+  | "banished"
+  | "chain";
+
+/** What is printed on a card, except its rules text. The database owns these. */
+export interface Facts {
+  readonly name: string;
+  /** Every word of its kind, such as Monster, Effect, Flip, or Trap, Continuous. */
+  readonly kinds: readonly string[];
+  readonly attribute: string | null;
+  readonly race: string | null;
+  readonly level: number | null;
+  readonly atk: number | null;
+  readonly def: number | null;
+}
+
+export interface Face extends Facts {
+  readonly abilities: readonly Ability[];
+  /** Its effects do nothing while this is so, though they can be activated. */
+  readonly negated?: boolean;
+  /** Who has taken control of it. The latest claim counts. */
+  readonly claimed?: Player;
+}
+
+export type Position = "attack" | "defence";
+
+export interface State {
+  readonly down?: boolean;
+  readonly pos?: Position;
+  /** Whether a spell or trap has resolved, so that its lasting text applies. */
+  readonly live?: boolean;
+  /** The turn it came, or was set, or was turned face-up as a spell or trap. */
+  readonly arrived?: number;
+  /** The turn its position last changed. */
+  readonly turned?: number;
+  readonly attacked?: number;
+  /** Who has it when nobody claims it. */
+  readonly home?: Player;
+  /** The monster this card is tied to. */
+  readonly linked?: Id;
+  /** Lost its battle, and leaves at the end of the damage step. */
+  readonly doomed?: boolean;
+  readonly item?: Item;
+}
+
+/** One link of a chain. */
+export interface Item {
+  readonly effect: Effect;
+  readonly source: Id;
+  /** Whether this is a spell or trap being activated, not an effect of a card already there. */
+  readonly card: boolean;
+  /** Whether the card is meant to stay on the field afterwards. */
+  readonly stays: boolean;
+  readonly speed: Speed;
+  readonly targets: readonly (readonly Id[])[];
+  readonly event: Event | null;
+  readonly negated: boolean;
+}
+
+export type Speed = 1 | 2 | 3;
+export type How = "normal" | "set" | "flip" | "special";
+export type Phase = "draw" | "standby" | "main 1" | "battle" | "main 2" | "end";
+
+/** Which sort of response is open: any, only to a summon, or part of a damage step. */
+export type Moment = "open" | "summon" | "damage" | "calculation";
+
+export interface Attempt {
+  readonly id: Id;
+  readonly how: How;
+  readonly player: Player;
+  readonly negated: boolean;
+}
+
+export interface Battle {
+  readonly attacker: Id;
+  readonly target: Id | null;
+}
+
+export interface Table {
+  readonly turn: number;
+  readonly active: Player;
+  readonly phase: Phase;
+  readonly moment: Moment;
+  readonly life: readonly [number, number];
+  readonly attempt: Attempt | null;
+  readonly battle: Battle | null;
+  readonly lost: readonly { player: Player; reason: string }[];
+  /** Things that can be done once a turn, and have been. */
+  readonly spent: readonly string[];
+  /** What has happened that can be responded to now. */
+  readonly recent: readonly Event[];
+}
+
+export interface Setup {
+  readonly main: readonly string[];
+  readonly extra: readonly string[];
+}
+
+export type Event =
+  | { type: "setup"; decks: readonly Setup[]; shuffle: boolean }
+  | { type: "turn" }
+  | { type: "phase"; name: Phase }
+  | { type: "moment"; name: Moment }
+  | { type: "forget" }
+  | {
+      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "rule";
+      as?: Player; at?: "top" | "bottom"; state?: State; summon?: How; battle?: boolean;
+      from?: Zone; now?: Id;
+    }
+  | { type: "draw"; player: Player }
+  | { type: "lose"; player: Player; reason: string }
+  | { type: "destroy"; id: Id; battle?: boolean; to?: Zone }
+  | { type: "doom"; id: Id }
+  | { type: "damage"; player: Player; amount: number; source: Id; battle?: boolean }
+  | { type: "life"; player: Player; change: number }
+  /** Trying to summon. Nothing has moved, and this can still be negated. */
+  | { type: "attempt"; id: Id; how: How; player: Player }
+  | { type: "negate summon" }
+  | { type: "attempt over" }
+  | { type: "summon"; id: Id; how: How; as: Player; pos: Position }
+  | { type: "flip"; id: Id; pos: Position; summon?: boolean }
+  | { type: "turn over"; id: Id; pos: Position }
+  | { type: "open"; id: Id }
+  | { type: "live"; id: Id }
+  | { type: "link"; id: Id; to: Id }
+  | { type: "control"; id: Id; player: Player }
+  /** Activating at all. Only ever asked about, to see if something forbids it. */
+  | { type: "activate"; id: Id; player: Player; card: boolean }
+  | { type: "chain"; player: Player; item: Item }
+  | { type: "negate"; link: Id }
+  | { type: "fade"; id: Id }
+  | { type: "attack"; id: Id; target: Id | null }
+  /** Choosing again after the other side's monsters changed. */
+  | { type: "aim"; target: Id | null }
+  | { type: "battle over" }
+  | { type: "lasting"; effect: Core.Lasting<Ygo> }
+  | { type: "expire"; until: string }
+  | { type: "spend"; what: string }
+  | { type: "shuffle"; zone: Zone; player: Player };
+
+export type EventOf<K extends Event["type"]> = Extract<Event, { type: K }>;
+
+/** Something an effect points at when it is activated. */
+export interface Target {
+  readonly zone: Zone;
+  readonly least?: number;
+  readonly most?: number;
+  ok(s: Scope, id: Id): boolean;
+}
+
+/** What is known while an effect resolves. */
+export interface Act extends Scope {
+  readonly event: Event | null;
+  /** Targets that are still there and still legal, one list for each asked for. */
+  readonly targets: readonly (readonly Id[])[];
+}
+
+/** Text that uses the chain. */
+export interface Effect {
+  readonly speed?: Speed;
+  /** When it can be used, besides what its speed says. Only "open" if left out. */
+  readonly during?: readonly Moment[];
+  readonly if?: (s: Scope) => boolean;
+  readonly cost?: { can(s: Scope): boolean; pay(s: Scope): Play };
+  readonly targets?: readonly Target[];
+  /** Once a turn for this card, or for every card with its name. */
+  readonly once?: "card" | "name";
+  readonly run: (c: Act) => Play;
+}
+
+export type Own =
+  /** What a spell or trap does when it is activated. `stays` keeps it on the field. */
+  | { readonly kind: "card"; readonly effect: Effect; readonly stays: boolean }
+  /** An effect its controller chooses to use. */
+  | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
+  /** Has to keep pointing at a face-up monster, or it is destroyed. */
+  | { readonly kind: "equip" };
+
+export type Ygo = {
+  event: Event;
+  face: Face;
+  state: State;
+  table: Table;
+  /** `quiet` happens at once and does not use the chain. */
+  trigger: { readonly effect: Effect; readonly optional?: boolean; readonly quiet?: boolean };
+  own: Own;
+};
+
+export type Game = Core.Game<Ygo>;
+export type Scope = Core.Scope<Ygo>;
+export type Ability = Core.Ability<Ygo>;
+export type Static = Core.Static<Ygo>;
+export type Replace = Core.Replace<Ygo>;
+export type Forbid = Core.Forbid<Ygo>;
+export type Trigger = Core.Trigger<Ygo>;
+export type Lasting = Core.Lasting<Ygo>;
+export type Fired = Core.Fired<Ygo>;
+export type Rulebook = Core.Rulebook<Ygo>;
+
+/** What a card does. Its facts live in the database. */
+export type Program = readonly Ability[];
