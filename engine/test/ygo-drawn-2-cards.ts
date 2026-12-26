@@ -1,7 +1,7 @@
 // The second ten cards drawn at random, with made-up stand-ins for cards they need.
 
 import { drawn2 } from "../ygo/cards/drawn-2.ts";
-import { canSummon, destroy, inGrave, linkWith, monster as anyMonster, once, search, stays, summon, target, toHand } from "../ygo/effects.ts";
+import { canSummon, destroy, inGrave, linkWith, monster as anyMonster, once, search, spellOrTrap, stays, summon, target, toHand } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
@@ -25,6 +25,7 @@ const FACTS: readonly Facts[] = [
   { ...linked("Harpie Conductor", 1500, "Bottom-Left", "Bottom-Right"), attribute: "WIND" },
   knight(monster("Puppet Queen", 6, 1700, 1600, "Effect")),
   linked("Dharc the Dark Charmer, Gloomy", 1600, "Bottom-Left", "Bottom-Right"),
+  spell("Evil Eye Domain - Pareidolia", "Field"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const lasting = (f: Facts): [string, Entry] => [f.name, { facts: f, program: stays({}) }];
@@ -37,7 +38,13 @@ export const CARDS = new Map<string, Entry>([
   ["Pointed Blow", {
     facts: trap("Pointed Blow"), program: once({ targets: [anyMonster()], run: (c) => destroy(c, target(c)) }),
   }],
+  ["Spell Blow", {
+    facts: trap("Spell Blow"),
+    program: once({ during: ["open", "calculation"], targets: [spellOrTrap()], run: (c) => destroy(c, target(c)) }),
+  }],
   plain(monster("Some Apophis", 4, 1200, 1000)),
+  plain(monster("Tame Evil Eye", 3, 900, 1200)),
+  lasting(spell("Evil Eye of Selene", "Continuous")),
   plain(wind(monster("Harpie Chick", 3, 700, 700))),
   plain(wind(monster("Breeze", 3, 800, 700))),
   plain(knight(monster("Puppet King", 7, 2100, 1900))),

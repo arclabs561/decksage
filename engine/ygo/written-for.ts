@@ -27,4 +27,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Harpie Conductor": "a99f4c3628e31127",
   "Puppet Queen": "7a88e2d7393c5929",
   "Dharc the Dark Charmer, Gloomy": "ada1abb9c3998ef4",
+  "Evil Eye Domain - Pareidolia": "72114b43ec919951",
 };

@@ -1,13 +1,13 @@
 // The order things happen in: turns, summons, chains, battle.
 
 import type { Decision, Option } from "../core/core.ts";
-import { isLink, places } from "./board.ts";
+import { FIELD, isLink, places } from "./board.ts";
 import {
   controlled, isMonster, isSpell, isTrap, onField, printed,
 } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
-  Scope, Speed, Target,
+  Scope, Speed, State, Target,
 } from "./types.ts";
 import { other } from "./types.ts";
 
@@ -52,6 +52,17 @@ export function* place(
   const options = free.map((n) => ({ kind: "place", label: `${zone} ${n}`, data: { place: n } }));
   const at = g.table.placed && free.length > 1 ? (yield* pick(player, "place", options))[0]! : 0;
   return { place: free[at]! };
+}
+
+/** Puts a spell or trap on the field, and returns what it is there. An older Field Spell makes way. */
+export function* toSpells(g: Game, player: Player, id: Id, state: State): Play<Id | undefined> {
+  const where = yield* place(g, player, "spell", id);
+  if (where.place === FIELD) {
+    const old = controlled(g, player, "spell").filter((i) => g.thing(i)!.state.place === FIELD);
+    yield* g.do(...old.map((i) => ({ type: "move", id: i, to: "grave", how: "rule" }) as const));
+  }
+  const done = yield* g.do({ type: "move", id, to: "spell", as: player, state: { ...state, ...where } });
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
 
 /** Has a player pick some of these cards, and returns them. */
@@ -263,7 +274,8 @@ function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
   const here = onField(g.thing(self)?.zone);
   if (item.stays && here) yield* g.do({ type: "live", id: self });
   // These do nothing once they are gone. Another spell that stays, like Swords, still does.
-  if (item.stays && !here && printed(g, self).kinds.some((k) => LASTING.includes(k))) return false;
+  const gone = item.there && !here;
+  if (gone && printed(g, self).kinds.some((k) => LASTING.includes(k))) return false;
   if (here && g.face(self).negated) return false;
   const s: Scope = { g, self, you };
   const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
@@ -326,7 +338,6 @@ const speedOf = (kinds: readonly string[]): Speed =>
 function uses(g: Game, player: Player): Use[] {
   const found: Use[] = [];
   const { turn, active } = g.table;
-  const room = places(g, player, "spell").length > 0;
   const add = (id: Id): void => {
     const thing = g.thing(id)!;
     const set = thing.zone === "spell" && thing.state.down === true;
@@ -335,7 +346,7 @@ function uses(g: Game, player: Player): Use[] {
       if (a.kind === "card") {
         const speed = speedOf(face.kinds);
         const waited = set && (thing.state.arrived! < turn || speed === 1);
-        const fromHand = thing.zone === "hand" && room &&
+        const fromHand = thing.zone === "hand" && places(g, player, "spell", id).length > 0 &&
           ((isSpell(face) && active === player) || a.fromHand?.({ g, self: id, you: player }));
         if (waited || fromHand) {
           found.push({ id, effect: a.effect, card: true, stays: a.stays, speed, event: null });
@@ -367,9 +378,7 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
     let source = use.id;
     const key = onceKey(g, player, use);
     if (use.card && g.thing(source)!.zone === "hand") {
-      const state = yield* place(g, player, "spell", source);
-      const placed = yield* g.do({ type: "move", id: source, to: "spell", as: player, state });
-      source = placed.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0] ?? source;
+      source = (yield* toSpells(g, player, source, {})) ?? source;
     } else if (use.card) yield* g.do({ type: "open", id: source });
     const s: Scope = { g, self: source, you: player };
     if (key !== null) yield* g.do({ type: "spend", what: key });
@@ -381,7 +390,8 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
       if (ids.length < least) return false;
       targets.push(yield* choose(g, player, "target", ids, least, t.most ?? least));
     }
-    const item: Item = { effect, source, card: use.card, stays, speed, targets, event, negated: false };
+    const there = onField(g.thing(source)?.zone);
+    const item: Item = { effect, source, card: use.card, stays, there, speed, targets, event, negated: false };
     yield* g.do({ type: "chain", player, item });
     return true;
   });
@@ -441,11 +451,8 @@ function available(g: Game, me: Player): Action[] {
         if (!g.allows({ type: "attempt", id, how, player: me })) continue;
         add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
       }
-    } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell").length) {
-      add("set", id, plain(function* () {
-        const state = { down: true, ...(yield* place(g, me, "spell", id)) };
-        yield* g.do({ type: "move", id, to: "spell", as: me, state });
-      }));
+    } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell", id).length) {
+      add("set", id, plain(() => toSpells(g, me, id, { down: true })));
     }
   }
   for (const id of mine) {

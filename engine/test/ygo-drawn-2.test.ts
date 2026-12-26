@@ -73,7 +73,7 @@ test("Sari is lost if her monster goes first, and needs a free place", () => {
   const answer = table({ monster: ["Small"], hand: [SARI], spell: [set("Pointed Blow")] })
     .turns(1, `activate:${SARI}`, "0 activate:Pointed Blow");
   assert.deepEqual([answer.names("monster", 0), answer.names("spell", 0), answer.names("grave", 0).includes(SARI)], [[], [], true]);
-  const full = table({ monster: ["Small"], hand: [SARI], spell: Array(5).fill("Umi") });
+  const full = table({ monster: ["Small"], hand: [SARI], spell: Array(5).fill("Temple Guide") });
   assert.throws(() => full.turns(1, `activate:${SARI}`), /never came up/);
 });
 
@@ -268,4 +268,61 @@ test("Dharc adds a dark monster with little DEF when he is destroyed, if he was 
   // His text wants him destroyed in his owner's zone, so not after he is stolen.
   assert.throws(() => table({ monster: [linkedAt(5, DHARC)], deck }, { hand: ["Snatch Steal"], ...trap })
     .turns(2, "1 activate:Snatch Steal", "1 pass", "1 activate:Pointed Blow", `0 yes:use ${DHARC}`), /never came up/);
+});
+
+const PAREIDOLIA = "Evil Eye Domain - Pareidolia";
+const EYE = "Tame Evil Eye";
+test("Pareidolia may add an Evil Eye monster when activated, and only one can be activated a turn", () => {
+  const me = { hand: [PAREIDOLIA, PAREIDOLIA], deck: [EYE, "Evil Eye of Selene", "Small"] };
+  const t = table(me).turns(1, `activate:${PAREIDOLIA}`, "yes:add a monster");
+  assert.deepEqual([t.names("hand", 0), t.g.thing(t.find(PAREIDOLIA, "spell"))!.state.place], [[PAREIDOLIA, "Small", EYE], 5]);
+  assert.throws(() => table(me).turns(1, `activate:${PAREIDOLIA}`, "yes", `activate:${PAREIDOLIA}`), /never came up/);
+  assert.deepEqual(table(me).turns(1, `activate:${PAREIDOLIA}`, "no").names("hand", 0), [PAREIDOLIA, "Small"]);
+});
+
+test("A Field Spell needs none of the five places, and sends the old one to the graveyard", () => {
+  const full = Array(5).fill("Temple Guide");
+  for (const how of ["activate", "set"]) {
+    const t = table({ hand: ["Umi"], spell: [...full, PAREIDOLIA], grave: [EYE] }, { spell: ["Umi"] })
+      .turns(1, `${how}:Umi`);
+    assert.deepEqual([t.names("spell", 0).length, t.names("grave", 0), t.names("spell", 1)],
+      [6, [EYE, PAREIDOLIA], ["Umi"]]);
+  }
+});
+
+test("Pareidolia shares the battle damage from an attack on an Evil Eye monster, with Selene there", () => {
+  const attacked = (spells: string[], ...choices: string[]) =>
+    table({ monster: [EYE, "Small"], spell: spells }, { monster: ["Middle", "Huge"] }).turns(2, "1 battle", ...choices);
+  const both = [PAREIDOLIA, "Evil Eye of Selene"];
+  const use = `0 yes:use ${PAREIDOLIA}`;
+  assert.deepEqual(attacked(both, `Middle -> ${EYE}`, use).life, [7100, 7100]);
+  assert.deepEqual(attacked(both, `Middle -> ${EYE}`).life, [7100, 8000]);
+  assert.deepEqual(attacked(both, `Middle -> ${EYE}`, use, "Huge -> Small").life, [5100, 7100]);
+  assert.throws(() => attacked([PAREIDOLIA], `Middle -> ${EYE}`, use), /never came up/);
+  assert.throws(() => attacked(both, "Middle -> Small", use), /never came up/);
+  assert.throws(() => table({ monster: [EYE], spell: both }, { monster: ["Small"] })
+    .turns(1, "battle", `${EYE} -> Small`, use), /never came up/);
+});
+
+test("Pareidolia's shared damage can end the duel in a draw", () => {
+  const t = table({ monster: [EYE], spell: [PAREIDOLIA, "Evil Eye of Selene"], life: 900 }, { monster: ["Middle"], life: 900 })
+    .turns(2, "1 battle", `Middle -> ${EYE}`, `0 yes:use ${PAREIDOLIA}`);
+  assert.deepEqual(t.g.table.lost.map((l) => l.player), [0, 1]);
+});
+
+test("Pareidolia does nothing if it is gone before its effect resolves", () => {
+  const me = { monster: [EYE], hand: [], spell: [PAREIDOLIA, "Evil Eye of Selene"] };
+  const t = table(me, { monster: ["Middle"], spell: [set("Spell Blow")] }).turns(2, "1 battle", `Middle -> ${EYE}`,
+    `0 yes:use ${PAREIDOLIA}`, "1 activate:Spell Blow", PAREIDOLIA);
+  assert.deepEqual(t.life, [7100, 8000]);
+});
+
+test("Pareidolia returns an Evil Eye monster when an effect destroys it, but not when it is replaced", () => {
+  const foe = { hand: ["Mystical Space Typhoon"] };
+  const use = `0 yes:use ${PAREIDOLIA}`;
+  for (const start of [PAREIDOLIA, set(PAREIDOLIA)]) {
+    const t = table({ spell: [start], grave: [EYE, "Small"] }, foe).turns(2, "1 activate:Mystical Space Typhoon", use);
+    assert.ok(t.names("hand", 0).includes(EYE));
+  }
+  assert.throws(() => table({ spell: [PAREIDOLIA], grave: [EYE], hand: ["Umi"] }).turns(1, "activate:Umi", use), /never came up/);
 });

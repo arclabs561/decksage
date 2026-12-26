@@ -1,10 +1,10 @@
 // Ten more cards drawn at random, in the order they were drawn.
 
 import {
-  beforeDamage, byEffect, called, canSummon, change, choose, equipThis, faceUp, field, forbid,
-  grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, on, onceKey,
-  outsideDamage, pointedPlaces, printed, search, specialSummoned, spellRoom, summon, summoned,
-  target, theirDoing, toHand, until, whileEquipped, whose, yours,
+  beforeDamage, byEffect, called, canSummon, change, choose, defending, equipThis, faceUp, field,
+  forbid, grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, on, onceKey,
+  other, outsideDamage, pointedPlaces, printed, search, specialSummoned, spellRoom, stays, summon,
+  summoned, target, theirDoing, toHand, until, wasField, whileEquipped, whose, yours,
 } from "../effects.ts";
 import type { Face, Id, Program, Scope } from "../effects.ts";
 
@@ -29,6 +29,10 @@ const isWeakDark = (f: Face): boolean => isMonster(f) && isDark(f) && f.def !== 
 /** The Level 7 ones you could summon from your hand or graveyard. */
 const knights = (s: Scope): Id[] => [...s.g.zone("hand", s.you), ...grave(s, s.you)]
   .filter((id) => isEarthWarrior(s.g.face(id)) && s.g.face(id).level === 7 && canSummon(s, id));
+
+const isEvilEye = (f: Face): boolean => isMonster(f) && named(f, "Evil Eye");
+const hasSelene = (s: Scope): boolean =>
+  field(s, s.you, "spell").some((id) => faceUp(s, id) && s.g.face(id).name === "Evil Eye of Selene");
 
 export const drawn2 = {
   "The Man with the Mark": [
@@ -141,4 +145,24 @@ export const drawn2 = {
       },
       { optional: true, zones: ["grave", "banished"] }),
   ],
+
+  "Evil Eye Domain - Pareidolia": stays(
+    {
+      once: "name",
+      *run(c) {
+        if (inDeck(c, isEvilEye) && (yield* may(c, "add a monster"))) yield* search(c, isEvilEye);
+      },
+    },
+    on("moment", (s, e) => defending(s, e, (_, f) => isEvilEye(f)) && hasSelene(s), {
+      once: "card",
+      run: (c) => until(c, "battle", instead("damage", (s, e) => !!e.battle && e.player === s.you,
+        function* (s, e) {
+          return [e, { ...e, player: other(s.you) }];
+        })),
+    }, { optional: true }),
+    on("move", (s, e) => e.now === s.self && e.how === "destroy" && wasField(s, e) && byEffect(s, e), {
+      targets: [inGrave((s, f, id) => yours(s, id) && isEvilEye(f))],
+      run: (c) => toHand(c, target(c)),
+    }, { optional: true, zones: ["grave", "banished"] }),
+  ),
 } satisfies Record<string, Program>;

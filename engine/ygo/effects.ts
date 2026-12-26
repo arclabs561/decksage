@@ -2,8 +2,8 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { isFree, isLink, places, pointsAt } from "./board.ts";
-import { card as option, makeable, pick, place, position, yes } from "./play.ts";
+import { FIELD, isFree, isLink, places, pointsAt } from "./board.ts";
+import { card as option, makeable, pick, place, position, toSpells, yes } from "./play.ts";
 import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
@@ -295,6 +295,14 @@ export const theirDoing = (s: Scope, e: EventOf<"move">): boolean => {
 export const onceKey = (s: Scope, what: string): string => `${s.you} ${printed(s.g, s.self).name} ${what}`;
 /** Whether a card effect is destroying this, and not a battle or a rule. */
 export const byEffect = (s: Scope, e: { battle?: boolean }): boolean => !e.battle && s.g.table.cause !== null;
+/** Whether this card was in the field zone before it moved. */
+export const wasField = (s: Scope, e: EventOf<"move">): boolean =>
+  e.from === "spell" && s.g.known(e.id).state.place === FIELD;
+/** Whether damage is about to be worked out for an attack on such a monster of yours. */
+export const defending = (s: Scope, e: EventOf<"moment">, test: Test): boolean => {
+  const id = s.g.table.battle?.target;
+  return e.name === "calculation" && typeof id === "number" && yours(s, id) && test(s, s.g.face(id), id);
+};
 /** Whether these two are fighting each other. */
 export const fighting = (s: Scope, a: Id, b: Id): boolean => {
   const { attacker, target: against } = s.g.table.battle ?? {};
@@ -449,9 +457,9 @@ export function* search(
 }
 
 const settable = (s: Scope, test: (face: Face) => boolean): Id[] =>
-  !spellRoom(s) ? [] : s.g.zone("deck", s.you).filter((id) => {
+  s.g.zone("deck", s.you).filter((id) => {
     const face = s.g.face(id);
-    return !isMonster(face) && test(face);
+    return !isMonster(face) && test(face) && places(s.g, s.you, "spell", id).length > 0;
   });
 
 /** Whether your deck has such a spell or trap, and there is room to set it. */
@@ -461,15 +469,14 @@ export const canSetFromDeck = (s: Scope, test: (face: Face) => boolean): boolean
 /** Sets a spell or trap from the deck, and shuffles. */
 export function* setFromDeck(s: Scope, test: (face: Face) => boolean): Play {
   for (const id of yield* choose(s, "set", settable(s, test))) {
-    const state = { down: true, ...(yield* place(s.g, s.you, "spell", id)) };
-    yield* s.g.do({ type: "move", id, to: "spell", as: s.you, state });
+    yield* toSpells(s.g, s.you, id, { down: true });
     yield* shuffleDeck(s);
   }
 }
 
 /** Adds an ability that lasts for a while, whatever happens to this card. */
 export function* until(
-  s: Scope, end: "turn" | "next turn" | "battle" | "game", ability: Static | Forbid | Trigger,
+  s: Scope, end: "turn" | "next turn" | "battle" | "game", ability: Static | Forbid | Replace | Trigger,
 ): Play {
   const at = end === "next turn" ? `turn ${s.g.table.turn + 1}` : end;
   yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: at } });

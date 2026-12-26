@@ -84,6 +84,8 @@ export interface Item {
   readonly card: boolean;
   /** Whether the card is meant to stay on the field afterwards. */
   readonly stays: boolean;
+  /** Whether it was on the field once its costs were paid. Some are their own cost. */
+  readonly there: boolean;
   readonly speed: Speed;
   readonly targets: readonly (readonly Id[])[];
   readonly event: Event | null;

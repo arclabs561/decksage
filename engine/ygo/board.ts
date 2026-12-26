@@ -5,6 +5,8 @@ import type { Face, Game, Id, Player } from "./types.ts";
 /** Places 0 to 4 are a player's own, from their left. Monsters can also be in 5 and 6, above 1 and 3. */
 const OWN = [0, 1, 2, 3, 4];
 const SHARED = [5, 6];
+/** The place of a Field Spell, apart from the other spells and traps. */
+export const FIELD = 5;
 
 /** Column and row as the first player sees them. The players share the middle row. */
 const spot = (player: Player, place: number): string => {
@@ -20,6 +22,9 @@ const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
 };
 
 export const isLink = (f: Face): boolean => f.kinds.includes("Link");
+
+const isField = (g: Game, id: Id): boolean =>
+  g.rulebook.base({ ...g.known(id), state: {} }).kinds.includes("Field");
 
 /** The spots a monster points at. */
 function pointed(g: Game, id: Id): string[] {
@@ -53,6 +58,8 @@ export function places(
 ): number[] {
   const there = g.all(zone).filter((i) => !gone.includes(i)).map((i) => g.thing(i)!);
   if (zone === "spell") {
+    // A new Field Spell takes the place of the old one.
+    if (id !== undefined && isField(g, id)) return [FIELD];
     return OWN.filter((place) => !there.some((t) => t.controller === player && t.state.place === place));
   }
   const taken = new Set(there.map((t) => spot(t.controller, t.state.place!)));

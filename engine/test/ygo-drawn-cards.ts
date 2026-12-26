@@ -56,7 +56,7 @@ export const CARDS = new Map<string, Entry>([
   ...["One", "Two", "Three"].map((n): [string, Entry] => [`Phantasm Spiral ${n}`, {
     facts: spell(`Phantasm Spiral ${n}`, "Equip"), program: equip(anyMonster()),
   }]),
-  ["Umi", { facts: spell("Umi", "Continuous"), program: stays({}) }],
+  ["Umi", { facts: spell("Umi", "Field"), program: stays({}) }],
   ["Wipe", {
     facts: spell("Wipe"),
     program: once({ run: (c) => destroy(c, c.g.all("monster")) }),
