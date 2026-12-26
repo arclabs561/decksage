@@ -1,7 +1,7 @@
 // Ten more cards drawn at random, in the order they were drawn.
 
 import {
-  byEffect, equipThis, faceUp, field, forbid, inDeck, isMonster, monster, named, search, spellRoom,
+  beforeDamage, byEffect, equipThis, faceUp, field, forbid, inDeck, isMonster, monster, named, search, spellRoom,
   summoned, target, whileEquipped, yours,
 } from "../effects.ts";
 import type { Face, Program, Scope } from "../effects.ts";
@@ -33,7 +33,8 @@ export const drawn2 = {
       effect: {
         once: "name",
         speed: 2,
-        if: spellRoom,
+        during: ["open", "damage"],
+        if: (s) => spellRoom(s) && beforeDamage(s),
         targets: [monster((s, _, id) => faceUp(s, id) && id !== s.self)],
         run: (c) => equipThis(c, target(c)[0]),
       },

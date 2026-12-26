@@ -2,6 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Session } from "../core/core.ts";
+import { turn } from "../ygo/play.ts";
 import { CARDS } from "./ygo-drawn-2-cards.ts";
 import type { Start } from "./ygo-table.ts";
 import { Table, set } from "./ygo-table.ts";
@@ -72,4 +74,20 @@ test("Sari is lost if her monster goes first, and needs a free place", () => {
   assert.deepEqual([answer.names("monster", 0), answer.names("spell", 0), answer.names("grave", 0).includes(SARI)], [[], [], true]);
   const full = table({ monster: ["Small"], hand: [SARI], spell: Array(5).fill("Umi") });
   assert.throws(() => full.turns(1, `activate:${SARI}`), /never came up/);
+});
+
+test("Sari can be used in the damage step until the damage is worked out", () => {
+  const offered: string[] = [];
+  const t = table({ monster: ["Middle"], hand: [SARI] }, { monster: [set("Small")] });
+  const session = new Session(turn(t.g));
+  while (session.decision) {
+    const { options } = session.decision;
+    const { battle, moment } = t.g.table;
+    const find = (...kinds: string[]) => options.findIndex((o) => kinds.includes(o.kind));
+    if (battle && moment === "damage" && find("activate") >= 0) {
+      offered.push(battle.fought ? "after" : t.g.face(battle.target!).name);
+    }
+    session.answer([[find("battle", "attack"), find("pass", "no", "end"), 0].find((i) => i >= 0)!]);
+  }
+  assert.deepEqual(offered, ["face-down card", "Small"]);
 });

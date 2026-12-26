@@ -255,6 +255,9 @@ export const yourTurn = (s: Scope): boolean => s.g.table.active === s.you;
 /** Whether this card came to where it is on an earlier turn. */
 export const waited = (s: Scope): boolean => s.g.known(s.self).state.arrived! < s.g.table.turn;
 
+/** Up to when damage is worked out, for effects that change ATK or DEF. Use with `during` "damage". */
+export const beforeDamage = (s: Scope): boolean => !s.g.table.battle?.fought;
+
 /** What has happened since players could last respond, for texts that begin with "If". */
 export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K>): boolean =>
   s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
