@@ -1,0 +1,192 @@
+// What cards are written with: common abilities, things to aim at, and verbs.
+// A card program needs only this file. Every verb proposes events; none of them
+// touches the board, so other cards always get their say.
+
+import { card as option, controlled, yes } from "./play.ts";
+import { has, isJResonator, isJRuler, isResonator, totalCost } from "./rules.ts";
+import type {
+  Ability, Act, Aim, Event, EventOf, Face, Forbid, Id, Own, Play, Player, Program, Ref, Replace,
+  Scope, Script, Static, Target, Trigger, Zone,
+} from "./types.ts";
+import { other, playerOf, playerRef } from "./types.ts";
+
+export { has, isJResonator, isJRuler, isResonator, other, playerOf, playerRef, totalCost };
+export { isChant } from "./rules.ts";
+export type { Ability, Act, Aim, Event, EventOf, Face, Id, Play, Player, Program, Ref, Script };
+
+// Cards ----------------------------------------------------------------------
+
+export const card = (...front: readonly Ability[]): Program => ({ front, back: [] });
+export const ruler = (
+  front: readonly Ability[], ...back: readonly Ability[]
+): Program => ({ front, back });
+export const chant = (script: Script, ...rest: readonly Ability[]): Program =>
+  card({ kind: "chant", script }, ...rest);
+
+// Abilities ------------------------------------------------------------------
+
+const keyword = (name: string): Own => ({ kind: "keyword", name });
+export const flying = keyword("Flying");
+export const pierce = keyword("Pierce");
+export const precision = keyword("Precision");
+export const firstStrike = keyword("First Strike");
+export const swiftness = keyword("Swiftness");
+export const quickcast = keyword("Quickcast");
+
+/** May be played from the graveyard, and then never goes back there [1115]. */
+export const remnant: readonly Ability[] = [
+  keyword("Remnant"),
+  {
+    kind: "replace",
+    zones: ["chase"],
+    when: (s, e) =>
+      e.type === "move" && e.id === s.self && e.to !== "removed" &&
+      s.g.thing(s.self)?.state.item?.from === "graveyard",
+    *instead(s) {
+      return [{ type: "move", id: s.self, to: "removed" }];
+    },
+  },
+];
+
+export const judgment = (cost: string): Ability => ({ kind: "judgment", cost });
+export const awakening = (cost: string): Ability => ({ kind: "awakening", cost });
+export const will = (...colours: readonly string[]): Ability => ({ kind: "will", colours });
+
+/** When the card enters the field [1140]. */
+export const enter = (
+  script: Script, when: (s: Scope, e: EventOf<"move">) => boolean = () => true,
+): Trigger => ({
+  kind: "trigger",
+  script,
+  when: (s, e) => e.type === "move" && e.to === "field" && e.now === s.self && when(s, e),
+});
+
+/** When the card enters the field after its [Awakening] cost was paid [1110]. */
+export const awakened = (script: Script): Trigger =>
+  enter(script, (s) => s.g.thing(s.self)!.state.awakened === true);
+
+/** Raises or lowers ATK and DEF for as long as the card is there. */
+export const adjust = (
+  affects: (s: Scope, id: Id, face: Face) => boolean, atk: number, def = atk,
+): Static => ({
+  kind: "static",
+  layer: "adjust",
+  affects: (s, id, face) => s.g.thing(id)!.zone === "field" && affects(s, id, face),
+  change: (_, face) => ({
+    ...face,
+    atk: face.atk === null ? null : face.atk + atk,
+    def: face.def === null ? null : face.def + def,
+  }),
+});
+
+/** Edits events of one type before they happen. */
+export const instead = <K extends Event["type"]>(
+  type: K,
+  when: (s: Scope, e: EventOf<K>) => boolean,
+  edit: (s: Scope, e: EventOf<K>) => Play<readonly Event[]>,
+  rank?: string,
+): Replace => ({
+  kind: "replace",
+  ...(rank ? { rank } : {}),
+  when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+  instead: (s, e) => edit(s, e as EventOf<K>),
+});
+
+// Things to aim at -----------------------------------------------------------
+
+type Test = (c: Aim, face: Face, id: Id) => boolean;
+const on = (zone: Zone, is: (f: Face) => boolean, test: Test): Target => ({
+  zone,
+  ok: (c, ref) => {
+    const face = c.g.face(ref as Id);
+    return is(face) && test(c, face, ref as Id);
+  },
+});
+export const resonator = (test: Test = () => true): Target => on("field", isResonator, test);
+export const jResonator = (test: Test = () => true): Target => on("field", isJResonator, test);
+export const yours: Test = (c, _, id) => c.g.thing(id)!.controller === c.you;
+
+/** A script's first target, or nothing if it is no longer legal. */
+export const target = (c: Act, which = 0): Id[] => (c.targets[which] ?? []) as Id[];
+
+// Verbs ----------------------------------------------------------------------
+
+type At = { readonly g: Scope["g"]; readonly self: Id; readonly you: Player };
+
+/** Everything on the field that passes. */
+export const field = (c: At, test: (face: Face, id: Id) => boolean): Id[] =>
+  c.g.all("field").filter((id) => test(c.g.face(id), id));
+export const mine = (c: At, test: (face: Face, id: Id) => boolean): Id[] =>
+  controlled(c.g, c.you).filter((id) => test(c.g.face(id), id));
+
+/** Destroys them together, and returns the ones that were. */
+export function* destroy(c: At, ids: readonly Id[]): Play<Id[]> {
+  const done = yield* c.g.do(...ids.map((id) => ({ type: "destroy", id }) as const));
+  return done.flatMap((e) => (e.type === "destroy" ? [e.id] : []));
+}
+
+/** Damage from the card whose effect this is. */
+export function* damage(c: At, refs: readonly Ref[], amount: number): Play {
+  yield* c.g.do(...refs.map((to) => ({ type: "damage", source: c.self, target: to, amount }) as const));
+}
+
+/** Drawing several cards is drawing one card several times [1009.2]. */
+export function* draw(c: At, count: number, player = c.you): Play {
+  for (let i = 0; i < count; i++) yield* c.g.do({ type: "draw", player });
+}
+
+export function* toHand(c: At, ids: readonly Id[]): Play {
+  yield* c.g.do(...ids.map((id) => ({ type: "move", id, to: "hand" }) as const));
+}
+
+export function* toBottom(c: At, ids: readonly Id[]): Play {
+  for (const id of ids) yield* c.g.do({ type: "move", id, to: "deck", at: "bottom" });
+}
+
+export function* gainControl(c: At, ids: readonly Id[]): Play {
+  yield* c.g.do(...ids.map((id) => ({ type: "control", id, player: c.you }) as const));
+}
+
+export function* addCounters(c: At, ids: readonly Id[], name: string, change: number): Play {
+  yield* c.g.do(...ids.map((id) => ({ type: "counters", id, name, change }) as const));
+}
+
+/** Changes what these cards are until end of turn. */
+export function* untilEndOfTurn(
+  c: At, ids: readonly Id[], layer: string, change: (face: Face) => Partial<Face>,
+): Play {
+  if (!ids.length) return;
+  const ability: Static = {
+    kind: "static",
+    layer,
+    affects: (_, id) => ids.includes(id),
+    change: (_, face) => ({ ...face, ...change(face) }),
+  };
+  yield* c.g.do({ type: "lasting", effect: { ability, source: c.self, you: c.you, until: "turn" } });
+}
+
+export const gain = (...abilities: readonly Ability[]) => (face: Face): Partial<Face> => ({
+  abilities: [...face.abilities, ...abilities],
+});
+
+export const may = (c: At, label: string): Play<boolean> => yes(c.you, label);
+
+/** Has a player pick some of these cards, and returns them in the order picked. */
+export function* choose(
+  c: At, kind: string, ids: readonly Id[], least = 1, most = least, player = c.you,
+): Play<Id[]> {
+  if (ids.length <= least) return [...ids];
+  const options = ids.map((id) => option(c.g, id));
+  const at = yield { player, kind, options, least, most: Math.min(most, ids.length) };
+  return at.map((i) => ids[i]!);
+}
+
+/** Has the player put these cards in an order. */
+export function* order(c: At, kind: string, ids: readonly Id[]): Play<Id[]> {
+  if (ids.length < 2) return [...ids];
+  const options = ids.map((id) => option(c.g, id));
+  const at = yield { player: c.you, kind, options, least: ids.length, most: ids.length };
+  return at.map((i) => ids[i]!);
+}
+
+export type { Forbid };
