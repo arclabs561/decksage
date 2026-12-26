@@ -28,6 +28,8 @@ export interface Facts {
   readonly level: number | null;
   readonly atk: number | null;
   readonly def: number | null;
+  /** The ways a Link Monster points. It has as many links as arrows. */
+  readonly arrows?: readonly string[];
   /** The names in its text, for cards that ask what another one mentions. */
   readonly mentions?: readonly string[];
 }
@@ -45,6 +47,8 @@ export type Position = "attack" | "defence";
 export interface State {
   readonly down?: boolean;
   readonly pos?: Position;
+  /** Which of its zone's places it is in. */
+  readonly place?: number;
   /** Whether a spell or trap has resolved, so that its lasting text applies. */
   readonly live?: boolean;
   /** The turn it came to where it is, or was turned face-up as a spell or trap. */
@@ -86,7 +90,7 @@ export interface Item {
 
 export type Speed = 1 | 2 | 3;
 /** The ways to summon a monster from the extra deck with others as material. */
-export type Made = "synchro" | "xyz";
+export type Made = "synchro" | "xyz" | "link";
 export type How = "normal" | "set" | "flip" | "special" | Made;
 export type Phase = "draw" | "standby" | "main 1" | "battle" | "main 2" | "end";
 
@@ -119,6 +123,8 @@ export interface Table {
   readonly cause: { readonly id: Id; readonly player: Player } | null;
   /** The last turn on which a card was banished. */
   readonly banished: number;
+  /** Whether it matters to any card in the duel where others are, so that players are asked. */
+  readonly placed: boolean;
   readonly lost: readonly { player: Player; reason: string }[];
   /** Things that can be done once a turn, and have been. */
   readonly spent: readonly string[];
@@ -156,13 +162,13 @@ export type Event =
   | { type: "attempt"; id: Id; how: How; player: Player }
   | { type: "negate summon" }
   | { type: "attempt over" }
-  | { type: "summon"; id: Id; how: How; as: Player; pos: Position }
+  | { type: "summon"; id: Id; how: How; as: Player; pos: Position; place?: number }
   | { type: "flip"; id: Id; pos: Position; summon?: boolean }
   | { type: "turn over"; id: Id; pos: Position; effect?: boolean }
   | { type: "open"; id: Id }
   | { type: "live"; id: Id }
   | { type: "link"; id: Id; to: Id }
-  | { type: "control"; id: Id; player: Player }
+  | { type: "control"; id: Id; player: Player; place?: number }
   /** Activating at all. Only ever asked about, to see if something forbids it. */
   | { type: "activate"; id: Id; player: Player; card: boolean }
   | { type: "chain"; player: Player; item: Item }

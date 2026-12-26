@@ -1,5 +1,6 @@
 // What each event does, what order effects apply in, and what cannot happen.
 
+import { isFree, isLink, places } from "./board.ts";
 import type {
   Event, EventOf, Face, Facts, Game, Id, Player, Program, Rulebook, State, Zone,
 } from "./types.ts";
@@ -12,17 +13,15 @@ export interface Entry {
 }
 export type Library = ReadonlyMap<string, Entry>;
 
-export const ROOM = 5;
-
 export const isMonster = (f: Facts): boolean => f.kinds.includes("Monster");
 export const isSpell = (f: Facts): boolean => f.kinds.includes("Spell");
 export const isTrap = (f: Facts): boolean => f.kinds.includes("Trap");
 
 /** Whether a card starts in the extra deck. */
 export const isExtra = (f: Facts): boolean =>
-  ["Fusion", "Synchro", "Xyz"].some((kind) => f.kinds.includes(kind));
+  ["Fusion", "Synchro", "Xyz", "Link"].some((kind) => f.kinds.includes(kind));
 
-export const onField = (zone: string | undefined): boolean => zone === "monster" || zone === "spell";
+export const onField = (zone: string | undefined): zone is "monster" | "spell" => zone === "monster" || zone === "spell";
 
 export const controlled = (g: Game, player: Player, zone: Zone): Id[] =>
   g.all(zone).filter((id) => g.thing(id)!.controller === player);
@@ -30,12 +29,12 @@ export const controlled = (g: Game, player: Player, zone: Zone): Id[] =>
 /** What a card is, even if it is face-down. */
 export const printed = (g: Game, id: Id): Face => g.rulebook.base({ ...g.known(id), state: {} });
 
-const NO_MONSTER = { attribute: null, race: null, level: null, atk: null, def: null };
+const NO_MONSTER = { attribute: null, race: null, level: null, atk: null, def: null, arrows: [] };
 const NOTHING: Face = { ...NO_MONSTER, name: "", kinds: [], abilities: [] };
 const HIDDEN: Face = { ...NOTHING, name: "face-down card" };
 
 /** Negation first, because a negated card's other effects never apply. */
-const LAYERS = ["negate", "control", "kind", "set", "adjust"];
+const LAYERS = ["negate", "name", "control", "kind", "set", "adjust"];
 
 export function rulebook(library: Library): Rulebook {
   const faces = new Map<string, Face>();
@@ -67,14 +66,16 @@ export function rulebook(library: Library): Rulebook {
     impossible: (g, e) => {
       switch (e.type) {
         case "move":
-        case "turn over":
         case "doom":
         case "mark":
           return !g.thing(e.id);
+        case "turn over":
+          return !g.thing(e.id) || isLink(g.face(e.id));
         case "destroy":
           return !onField(g.thing(e.id)?.zone);
         case "summon":
-          return !g.thing(e.id) || controlled(g, e.as, "monster").length >= ROOM ||
+          return !g.thing(e.id) || !places(g, e.as, "monster", e.id).length ||
+            (e.pos === "defence" && isLink(printed(g, e.id))) ||
             (g.thing(e.id)!.zone !== "extra" && !g.thing(e.id)!.state.proper && isExtra(printed(g, e.id)));
         case "flip":
         case "open":
@@ -82,7 +83,7 @@ export function rulebook(library: Library): Rulebook {
         case "link":
           return !g.thing(e.id) || !g.thing(e.to);
         case "control":
-          return !g.thing(e.id) || controlled(g, e.player, "monster").length >= ROOM;
+          return !g.thing(e.id) || !places(g, e.player, "monster").length;
         case "damage":
           return e.amount <= 0;
         case "negate":
@@ -112,6 +113,8 @@ export function rulebook(library: Library): Rulebook {
             for (const name of e.decks[player]!.extra) w.create(name, player, "extra", {});
             if (e.shuffle) w.shuffle("deck", player);
           }
+          const names = e.decks.flatMap((deck) => [...deck.main, ...deck.extra]);
+          w.table({ placed: names.some((name) => faceOf(name).arrows?.length) });
           if (e.shuffle) w.table({ active: w.random(2) as Player });
         },
       },
@@ -127,25 +130,27 @@ export function rulebook(library: Library): Rulebook {
       move: {
         commit: (w, e, g) => {
           const { zone, state: { proper } } = g.thing(e.id)!;
+          const to = (e.to === "hand" || e.to === "deck") && isExtra(printed(g, e.id)) ? "extra" : e.to;
           const from = zone as Zone;
           const controller = e.as ?? g.thing(e.id)!.owner;
-          const made = e.summon === "synchro" || e.summon === "xyz";
+          const made = e.summon === "synchro" || e.summon === "xyz" || e.summon === "link";
           const state: State = {
             arrived: g.table.turn,
             ...(onField(e.to) ? { home: controller, came: { how: e.summon, from } } : {}),
             ...(made || (proper && (onField(e.to) || e.to === "grave" || e.to === "banished"))
               ? { proper: true } : {}),
             ...e.state,
+            ...(onField(e.to) ? placed(g, e.to, controller, e.id, e.state?.place) : {}),
           };
           const how = { controller, ...(e.at ? { at: e.at } : {}) };
-          const now = w.move(e.id, e.to, state, how);
+          const now = w.move(e.id, to, state, how);
           if (e.to === "banished") w.table({ banished: g.table.turn });
           if (e.summon === "xyz") {
             for (const m of g.all("material")) {
               if (g.thing(m)!.state.linked === e.id) w.state(m, { linked: now });
             }
           }
-          return { ...e, from, now };
+          return { ...e, to, from, now };
         },
       },
       draw: {
@@ -191,7 +196,7 @@ export function rulebook(library: Library): Rulebook {
       summon: {
         split: (_, e) => [{
           type: "move", id: e.id, to: "monster", as: e.as, summon: e.how,
-          state: { pos: e.pos, ...(e.how === "set" ? { down: true } : {}) },
+          state: { pos: e.pos, ...(e.place === undefined ? {} : { place: e.place }), ...(e.how === "set" ? { down: true } : {}) },
         }],
       },
       flip: {
@@ -210,7 +215,12 @@ export function rulebook(library: Library): Rulebook {
         },
       },
       link: { commit: (w, e) => w.state(e.id, { linked: e.to }) },
-      control: { commit: (w, e) => w.control(e.id, e.player) },
+      control: {
+        commit: (w, e, g) => {
+          w.state(e.id, placed(g, "monster", e.player, e.id, e.place));
+          w.control(e.id, e.player);
+        },
+      },
       activate: {},
       chain: { commit: (w, e) => void w.create("", e.player, "chain", { item: e.item }) },
       negate: {
@@ -264,6 +274,14 @@ export function rulebook(library: Library): Rulebook {
     };
   }
   return book;
+}
+
+/** The place asked for, or the first free one if that is taken. */
+function placed(
+  g: Game, zone: "monster" | "spell", player: Player, id: Id, wanted: number | undefined,
+): { place?: number } {
+  const place = wanted !== undefined && isFree(g, player, zone, wanted) ? wanted : places(g, player, zone, id)[0];
+  return place === undefined ? {} : { place };
 }
 
 function lifeAfter(g: Game, player: Player, change: number): readonly [number, number] {

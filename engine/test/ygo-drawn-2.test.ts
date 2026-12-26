@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { Session } from "../core/core.ts";
 import { turn } from "../ygo/play.ts";
 import { CARDS } from "./ygo-drawn-2-cards.ts";
+import type { State } from "../ygo/types.ts";
 import type { Start } from "./ygo-table.ts";
 import { Table, set } from "./ygo-table.ts";
 
@@ -90,4 +91,104 @@ test("Sari can be used in the damage step until the damage is worked out", () =>
     session.answer([[find("battle", "attack"), find("pass", "no", "end"), 0].find((i) => i >= 0)!]);
   }
   assert.deepEqual(offered, ["face-down card", "Small"]);
+});
+
+const HARPIE = "Harpie Conductor";
+const at = (place: number, name: string): readonly [string, State] => [name, { place }];
+const placeOf = (t: Table, name: string) => t.g.thing(t.find(name, "monster"))!.state.place;
+
+test("a Link Monster goes to an extra zone, in attack position, and cannot turn", () => {
+  const me = { monster: ["Harpie Chick", "Breeze"], extra: [HARPIE] };
+  const t = table(me).turns(1, `link:${HARPIE}`, "monster 6");
+  assert.deepEqual([t.names("monster", 0), placeOf(t, HARPIE)], [["Harpie Lady"], 6]);
+  assert.equal(t.g.thing(t.find(HARPIE, "monster"))!.state.pos, "attack");
+  assert.throws(() => table({ monster: [HARPIE] }).turns(1, "to defence"), /never came up/);
+  assert.throws(() => table({ ...me, monster: ["Harpie Chick", "Small"] }).turns(1, `link:${HARPIE}`), /never came up/);
+});
+
+test("another card from the extra deck needs a zone that a Link Monster points at", () => {
+  const extra = [HARPIE];
+  const wind = ["Harpie Chick", "Breeze"] as const;
+  const blocked = table({ monster: [at(5, "Triple"), at(3, wind[0]), at(4, wind[1])], extra });
+  assert.throws(() => blocked.turns(1, `link:${HARPIE}`, "monster 0"), /never came up/);
+  // Triple is above place 1 and points down at it, and sideways at nothing.
+  const pointed = table({ monster: [at(5, "Triple"), at(3, wind[0]), at(4, wind[1])], extra }).turns(1, `link:${HARPIE}`);
+  assert.equal(placeOf(pointed, HARPIE), 1);
+  const full = table({ monster: [at(5, "Triple"), at(1, "Small"), at(3, wind[0]), at(4, wind[1])], extra });
+  assert.throws(() => full.turns(1, `link:${HARPIE}`), /never came up/);
+  // The one in the way can be used up itself.
+  const freed = table({ monster: [at(5, "Triple"), at(1, wind[0]), at(4, wind[1])], extra }).turns(1, `link:${HARPIE}`);
+  assert.equal(placeOf(freed, HARPIE), 1);
+});
+
+test("the other player's Link Monster can point at your zones, and holds one of the two extra zones", () => {
+  // Their place 5 is above my place 3, and Pointer's upper arrow comes down there.
+  const me = { monster: [at(0, "Harpie Chick"), at(1, "Breeze")], extra: [HARPIE] };
+  const theirs = { monster: [at(5, "Pointer")] };
+  assert.equal(placeOf(table(me, theirs).turns(1, `link:${HARPIE}`, "monster 3"), HARPIE), 3);
+  assert.equal(placeOf(table(me, theirs).turns(1, `link:${HARPIE}`, "monster 5"), HARPIE), 5);
+  assert.throws(() => table(me, theirs).turns(1, `link:${HARPIE}`, "monster 6"), /never came up/);
+});
+
+test("a Link Monster counts as one material, or as all of its links", () => {
+  const me = (...monster: string[]) => ({ monster, extra: ["Triple"] });
+  assert.deepEqual(table(me(HARPIE, "Small")).turns(1, "link:Triple", "monster 5").names("monster", 0), ["Triple"]);
+  assert.deepEqual(table(me("Small", "Small", "Wall")).turns(1, "link:Triple", "monster 5").names("monster", 0), ["Triple"]);
+  assert.throws(() => table(me("Small", "Wall")).turns(1, "link:Triple"), /never came up/);
+  // One of two can count as two while the other counts as one.
+  assert.deepEqual(table(me(HARPIE, HARPIE)).turns(1, "link:Triple", "monster 5").names("monster", 0), ["Triple"]);
+});
+
+test("five monsters and one in an extra zone fit, and that one gives no room when tributed", () => {
+  const five = ["Harpie Chick", "Breeze", "Small", "Small", "Small"].map((name, i) => at(i, name));
+  const t = table({ monster: [...five, at(5, "Pointer")], hand: ["Jinzo"] });
+  assert.equal(t.names("monster", 0).length, 6);
+  t.turns(1, "summon:Jinzo", "Breeze");
+  assert.equal(placeOf(t, "Jinzo"), 1);
+  assert.throws(() => table({ monster: [...five, at(5, "Pointer")], hand: ["Jinzo"] })
+    .turns(1, "summon:Jinzo", "tribute:Pointer"), /never came up/);
+});
+
+test("a card from the extra deck that would go to the hand goes back there", () => {
+  const t = table({ monster: [HARPIE], spell: [set("Let Go")] }).turns(1, "0 activate:Let Go");
+  assert.deepEqual([t.names("extra", 0), t.names("hand", 0).includes(HARPIE)], [[HARPIE], false]);
+});
+
+test("Harpie Conductor is Harpie Lady on the field and in the graveyard, even while negated", () => {
+  const t = table({ monster: [HARPIE], grave: [HARPIE], extra: [HARPIE] }, { spell: ["Skill Drain"] });
+  assert.deepEqual([t.names("monster", 0), t.names("grave", 0), t.names("extra", 0)],
+    [[HARPIE], ["Harpie Lady"], [HARPIE]]);
+  assert.deepEqual(table({ monster: [HARPIE] }).names("monster", 0), ["Harpie Lady"]);
+});
+
+test("Harpie Conductor has a spell or trap destroyed in place of every Harpie, once a turn", () => {
+  const me = { monster: [HARPIE, "Harpie Chick", "Small"], spell: ["Umi", set("Let Go")] };
+  const wipe = (more: string[], ...choices: string[]) =>
+    table(me, { hand: ["Wipe", ...more] }).turns(2, "1 activate:Wipe", ...choices);
+  const t = wipe([], "0 yes:save your Harpie monsters", "card:Umi");
+  assert.deepEqual([t.names("monster", 0), t.names("spell", 0).length, t.names("grave", 0).toSorted()],
+    [["Harpie Lady", "Harpie Chick"], 1, ["Small", "Umi"]]);
+  assert.deepEqual(wipe([]).names("monster", 0), []);
+  assert.throws(() => wipe(["Wipe"], "0 yes:save your Harpie monsters", "card:Umi", "1 activate:Wipe",
+    "0 yes:save your Harpie monsters"), /never came up/);
+});
+
+test("Harpie Conductor saves in battle, and with a spell that is still being used", () => {
+  const t = table({ monster: ["Harpie Chick", HARPIE], spell: ["Umi"] }, { monster: ["Huge"] })
+    .turns(2, "1 battle", "Huge -> Harpie Chick", "0 yes:save your Harpie monsters");
+  assert.deepEqual([t.names("monster", 0), t.names("spell", 0)], [["Harpie Chick", "Harpie Lady"], []]);
+  const used = table({ monster: [HARPIE], hand: ["Wipe"] })
+    .turns(1, "activate:Wipe", "yes:save your Harpie monsters");
+  assert.deepEqual([used.names("monster", 0), used.names("grave", 0)], [["Harpie Lady"], ["Wipe"]]);
+});
+
+test("when another Harpie returns to the hand, Harpie Conductor returns a Special Summoned monster", () => {
+  const me = { monster: [HARPIE, "Harpie Chick", "Small"], spell: [set("Let Go")] };
+  const foe = { monster: ["Middle"], grave: ["Huge"], hand: ["Come Back"] };
+  const play = (name: string, ...more: string[]) => table(me, foe)
+    .turns(2, "1 activate:Come Back", "1 position:attack", "0 activate:Let Go", `card:${name}`, ...more);
+  const t = play("Harpie Chick", "0 yes:use Harpie Lady");
+  assert.deepEqual([t.names("monster", 1), t.names("hand", 1).includes("Huge")], [["Middle"], true]);
+  assert.throws(() => play("Small", "0 yes:use Harpie Lady"), /never came up/);
+  assert.throws(() => play("Harpie Lady", "0 yes:use Harpie Lady"), /never came up/);
 });

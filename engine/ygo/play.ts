@@ -1,8 +1,9 @@
 // The order things happen in: turns, summons, chains, battle.
 
 import type { Decision, Option } from "../core/core.ts";
+import { isLink, places } from "./board.ts";
 import {
-  ROOM, controlled, isMonster, isSpell, isTrap, onField, printed,
+  controlled, isMonster, isSpell, isTrap, onField, printed,
 } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
@@ -41,6 +42,16 @@ export function* position(player: Player): Play<Position> {
   const all = ["attack", "defence"] as const;
   const options = all.map((pos) => ({ kind: "position", label: pos, data: {} }));
   return all[(yield* pick(player, "position", options))[0]!]!;
+}
+
+/** Has a player pick one of these places for a card, if it matters to anything in this duel. */
+export function* place(
+  g: Game, player: Player, zone: "monster" | "spell", id: Id, free = places(g, player, zone, id),
+): Play<{ place?: number }> {
+  if (!free.length) return {};
+  const options = free.map((n) => ({ kind: "place", label: `${zone} ${n}`, data: { place: n } }));
+  const at = g.table.placed && free.length > 1 ? (yield* pick(player, "place", options))[0]! : 0;
+  return { place: free[at]! };
 }
 
 /** Has a player pick some of these cards, and returns them. */
@@ -116,10 +127,17 @@ function* window(g: Game, moment: Moment = "open", held: readonly Fired[] = []):
 function* settle(g: Game): Play<Fired[]> {
   const waiting: Fired[] = [];
   for (;;) {
-    const done = yield* g.do(...broken(g));
+    const fixes: Event[] = [];
+    for (const e of broken(g)) {
+      fixes.push(e.type === "control" ? { ...e, ...(yield* place(g, e.player, "monster", e.id)) } : e);
+    }
+    const done = yield* g.do(...fixes);
     if (g.table.lost.length) throw new Over();
     if (!done.length && !g.anyFired) return waiting;
     for (const f of g.takeFired()) {
+      // Several cards moving at once set an effect off only once.
+      const again = waiting.some((w) => w.source === f.source && w.ability === f.ability && f.ability.optional);
+      if (again) continue;
       if (!f.ability.quiet) waiting.push(f);
       else {
         const act: Act = { g, self: f.source, you: f.you, event: f.event, targets: [] };
@@ -146,7 +164,7 @@ function broken(g: Game): Event[] {
     const thing = g.thing(id)!;
     const player = g.face(id).claimed ?? thing.state.home ?? thing.owner;
     if (player === thing.controller) continue;
-    const room = controlled(g, player, "monster").length < ROOM;
+    const room = places(g, player, "monster").length > 0;
     fixes.push(room ? { type: "control", id, player } : { type: "move", id, to: "grave", how: "rule" });
   }
   for (const id of g.all("material")) {
@@ -308,7 +326,7 @@ const speedOf = (kinds: readonly string[]): Speed =>
 function uses(g: Game, player: Player): Use[] {
   const found: Use[] = [];
   const { turn, active } = g.table;
-  const room = controlled(g, player, "spell").length < ROOM;
+  const room = places(g, player, "spell").length > 0;
   const add = (id: Id): void => {
     const thing = g.thing(id)!;
     const set = thing.zone === "spell" && thing.state.down === true;
@@ -349,7 +367,8 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
     let source = use.id;
     const key = onceKey(g, player, use);
     if (use.card && g.thing(source)!.zone === "hand") {
-      const placed = yield* g.do({ type: "move", id: source, to: "spell", as: player });
+      const state = yield* place(g, player, "spell", source);
+      const placed = yield* g.do({ type: "move", id: source, to: "spell", as: player, state });
       source = placed.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0] ?? source;
     } else if (use.card) yield* g.do({ type: "open", id: source });
     const s: Scope = { g, self: source, you: player };
@@ -417,19 +436,23 @@ function available(g: Game, me: Player): Action[] {
     const face = g.face(id);
     if (isMonster(face) && face.level !== null && !spent.includes("summon")) {
       const need = tributes(face.level);
-      if (need ? mine.reduce((n, m) => n + worth(g, m), 0) < need : mine.length >= ROOM) continue;
+      if (need ? mine.reduce((n, m) => n + worth(g, m), 0) < need : !places(g, me, "monster").length) continue;
       for (const how of ["normal", "set"] as const) {
         if (!g.allows({ type: "attempt", id, how, player: me })) continue;
         add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
       }
-    } else if ((isSpell(face) || isTrap(face)) && controlled(g, me, "spell").length < ROOM) {
-      add("set", id, plain(() => g.do({ type: "move", id, to: "spell", as: me, state: { down: true } })));
+    } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell").length) {
+      add("set", id, plain(function* () {
+        const state = { down: true, ...(yield* place(g, me, "spell", id)) };
+        yield* g.do({ type: "move", id, to: "spell", as: me, state });
+      }));
     }
   }
   for (const id of mine) {
     const { down, pos, arrived, turned, attacked } = g.thing(id)!.state;
     if ([arrived, turned, attacked?.turn].includes(turn)) continue;
     if (!down) {
+      if (isLink(g.face(id))) continue;
       const to: Position = pos === "attack" ? "defence" : "attack";
       add(`to ${to}`, id, plain(() => g.do({ type: "turn over", id, pos: to })));
     } else if (g.allows({ type: "attempt", id, how: "flip", player: me })) {
@@ -449,13 +472,16 @@ function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: num
   if (need) {
     const paid: Id[] = [];
     for (let left = need; left > 0; left -= worth(g, paid.at(-1)!)) {
-      const rest = controlled(g, me, "monster").filter((m) => !paid.includes(m));
+      // The last one has to leave a place for the monster, which one in an extra zone may not.
+      const rest = controlled(g, me, "monster").filter((m) => !paid.includes(m) &&
+        (worth(g, m) < left || places(g, me, "monster", id, [...paid, m]).length > 0));
       paid.push(...(yield* choose(g, me, "tribute", rest)));
     }
     yield* g.do(...paid.map((t) => ({ type: "move", id: t, to: "grave", how: "tribute" }) as const));
   }
   const pos = how === "set" ? "defence" : "attack";
-  return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos });
+  const where = yield* place(g, me, "monster", id);
+  return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos, ...where });
 }
 
 interface Makeable {
@@ -469,7 +495,7 @@ interface Makeable {
 export const makeable = (g: Game, you: Player): Makeable[] =>
   g.zone("extra", you).flatMap((id) => (g.face(id).abilities as readonly Ability[]).flatMap((a) => {
     if (a.kind !== "made" || !g.allows({ type: "attempt", id, how: a.how, player: you })) return [];
-    const sets = a.sets({ g, self: id, you });
+    const sets = a.sets({ g, self: id, you }).filter((set) => places(g, you, "monster", id, set).length > 0);
     return sets.length ? [{ id, how: a.how, sets }] : [];
   }));
 
@@ -477,11 +503,12 @@ function* make(g: Game, me: Player, { id, how, sets }: Makeable, sure = false): 
   const options = sets.map((set) =>
     ({ kind: "materials", label: set.map((m) => g.face(m).name).join(" + "), data: { ids: set } }));
   const used = sets[sets.length > 1 ? (yield* pick(me, "materials", options))[0]! : 0]!;
-  const pos = yield* position(me);
+  const pos = how === "link" ? "attack" : yield* position(me);
   yield* g.do(...used.map((m): Event => how === "xyz"
     ? { type: "move", id: m, to: "material", state: { linked: id } }
     : { type: "move", id: m, to: "grave", how: "material" }));
-  const summon = { type: "summon", id, how, as: me, pos } as const;
+  const where = yield* place(g, me, "monster", id);
+  const summon = { type: "summon", id, how, as: me, pos, ...where } as const;
   if (!sure) return yield* trySummon(g, me, id, how, summon);
   yield* g.do(summon);
   return [];

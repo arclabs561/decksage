@@ -1,16 +1,23 @@
 // The second ten cards drawn at random, with made-up stand-ins for cards they need.
 
 import { drawn2 } from "../ygo/cards/drawn-2.ts";
-import { destroy, monster as anyMonster, once, stays, target } from "../ygo/effects.ts";
+import { canSummon, destroy, inGrave, linkWith, monster as anyMonster, once, stays, summon, target, toHand } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
 import { ALL } from "./ygo-drawn-cards.ts";
 import { monster, spell, trap } from "./ygo-table.ts";
 
+/** A Link Monster, which has arrows, and neither a level nor DEF. */
+function linked(name: string, atk: number, ...arrows: string[]): Facts {
+  return { ...monster(name, 0, atk, 0, "Effect", "Link"), level: null, def: null, arrows };
+}
+const wind = (f: Facts): Facts => ({ ...f, attribute: "WIND" });
+
 const FACTS: readonly Facts[] = [
   monster("The Man with the Mark", 4, 1100, 900, "Effect"),
   monster("Sari of the Silverwing Axe", 3, 600, 200, "Effect"),
+  { ...linked("Harpie Conductor", 1500, "Bottom-Left", "Bottom-Right"), attribute: "WIND" },
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const lasting = (f: Facts): [string, Entry] => [f.name, { facts: f, program: stays({}) }];
@@ -24,6 +31,22 @@ export const CARDS = new Map<string, Entry>([
     facts: trap("Pointed Blow"), program: once({ targets: [anyMonster()], run: (c) => destroy(c, target(c)) }),
   }],
   plain(monster("Some Apophis", 4, 1200, 1000)),
+  plain(wind(monster("Harpie Chick", 3, 700, 700))),
+  plain(wind(monster("Breeze", 3, 800, 700))),
+  ["Pointer", { facts: linked("Pointer", 1200, "Bottom", "Top"), program: [linkWith(1)] }],
+  ["Triple", { facts: linked("Triple", 1300, "Left", "Bottom", "Right"), program: [linkWith(2)] }],
+  ["Let Go", {
+    facts: trap("Let Go"), program: once({ targets: [anyMonster()], run: (c) => toHand(c, target(c)) }),
+  }],
+  ["Come Back", {
+    facts: spell("Come Back"),
+    program: once({
+      targets: [inGrave((s, _, id) => canSummon(s, id))],
+      *run(c) {
+        for (const id of target(c)) yield* summon(c, id);
+      },
+    }),
+  }],
 ]);
 
 const names = (extra: boolean): string[] =>

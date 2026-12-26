@@ -2,8 +2,9 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { card as option, makeable, pick, position, yes } from "./play.ts";
-import { ROOM, controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
+import { isLink, places } from "./board.ts";
+import { card as option, makeable, pick, place, position, yes } from "./play.ts";
+import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
   Replace, Scope, Static, Target, Trigger, Zone,
@@ -100,6 +101,13 @@ export const change = (
   change: (s, face) => ({ ...face, ...to(s, face) }),
 });
 
+/** Has this monster go by another name, on the field and in the graveyard. */
+export const called = (name: string): Static => ({
+  kind: "static", layer: "name", zones: ["monster", "grave"],
+  affects: (s, id) => id === s.self,
+  change: (_, face) => ({ ...face, name }),
+});
+
 /** What a card can still do while it is negated, though it does nothing. */
 const USED: readonly Ability["kind"][] = ["card", "use", "equip"];
 
@@ -142,13 +150,14 @@ const subsets = (ids: readonly Id[]): Id[][] =>
   ids.reduce<Id[][]>((all, id) => [...all, ...all.map((set) => [...set, id])], [[]]);
 
 const made = (
-  how: Made, fits: (s: Scope, set: readonly Id[], level: number) => boolean,
+  how: Made, fits: (s: Scope, set: readonly Id[], size: number) => boolean,
 ): Ability => ({
   kind: "made",
   how,
   sets: (s) => {
-    const ready = field(s, s.you).filter((id) => faceUp(s, id) && levelOf(s, id) !== null);
-    return subsets(ready).filter((set) => fits(s, set, printed(s.g, s.self).level!));
+    const { level, arrows } = printed(s.g, s.self);
+    const ready = field(s, s.you).filter((id) => faceUp(s, id));
+    return subsets(ready).filter((set) => fits(s, set, level ?? arrows!.length));
   },
 });
 
@@ -162,7 +171,7 @@ const levelOf = (s: Scope, id: Id): number | null => {
 export const synchro = (tuner: Test = () => true, others: Test = () => true): Ability =>
   made("synchro", (s, set, level) => {
     const isTuner = (id: Id) => s.g.face(id).kinds.includes("Tuner");
-    return set.length > 1 && set.filter(isTuner).length === 1 &&
+    return set.length > 1 && set.every((id) => levelOf(s, id) !== null) && set.filter(isTuner).length === 1 &&
       set.every((id) => (isTuner(id) ? tuner : others)(s, s.g.face(id), id)) &&
       set.reduce((sum, id) => sum + levelOf(s, id)!, 0) === level;
   });
@@ -174,6 +183,19 @@ export const couldMake = (s: Scope, how: Made): boolean =>
 /** So many monsters whose level is this monster's rank. */
 export const xyz = (count: number): Ability =>
   made("xyz", (s, set, rank) => set.length === count && set.every((id) => levelOf(s, id) === rank));
+
+/** At least so many monsters. One with links can count as one, or as all of its links. */
+export const linkWith = (
+  least: number, each: Test = () => true, all: (s: Scope, set: readonly Id[]) => boolean = () => true,
+): Ability =>
+  made("link", (s, set, links) => {
+    if (set.length < least || !set.every((id) => each(s, s.g.face(id), id)) || !all(s, set)) return false;
+    const sums = set.reduce<number[]>((so, id) => {
+      const worth = new Set([1, s.g.face(id).arrows?.length || 1]);
+      return so.flatMap((sum) => [...worth].map((n) => sum + n));
+    }, [0]);
+    return sums.includes(links);
+  });
 
 // Targets --------------------------------------------------------------------
 
@@ -268,16 +290,22 @@ export const theirDoing = (s: Scope, e: EventOf<"move">): boolean => {
   const { cause } = s.g.table;
   return e.battle === true || (cause !== null && cause.player !== s.you);
 };
+/** What to `spend` for a text that is not activated but works once a turn, by its card's name. */
+export const onceKey = (s: Scope, what: string): string => `${s.you} ${printed(s.g, s.self).name} ${what}`;
 /** Whether a card effect is destroying this, and not a battle or a rule. */
-export const byEffect = (s: Scope, e: EventOf<"destroy">): boolean => !e.battle && s.g.table.cause !== null;
+export const byEffect = (s: Scope, e: { battle?: boolean }): boolean => !e.battle && s.g.table.cause !== null;
 /** Whether these two are fighting each other. */
 export const fighting = (s: Scope, a: Id, b: Id): boolean => {
   const { attacker, target: against } = s.g.table.battle ?? {};
   return (a === attacker && b === against) || (b === attacker && a === against);
 };
 /** Whether a card can be Special Summoned, and there is room for it. */
-export const canSummon = (s: Scope, id: Id): boolean =>
-  s.g.allows({ type: "summon", id, how: "special", as: s.you, pos: "attack" });
+export const canSummon = (s: Scope, id: Id, pos: Position = "attack"): boolean =>
+  s.g.allows({ type: "summon", id, how: "special", as: s.you, pos });
+/** Whether a monster's position can be changed. A Link Monster's never can. */
+export const canTurn = (s: Scope, id: Id): boolean => !isLink(s.g.face(id));
+/** Whether nothing in a battle's damage step is going on. */
+export const outsideDamage = (s: Scope): boolean => !["damage", "calculation"].includes(s.g.table.moment);
 
 /** The chain link this card answers, if it is a spell or trap being activated. */
 export const cardActivated = (s: Scope): Id | undefined => {
@@ -371,8 +399,9 @@ export function* changePosition(s: Scope, ids: readonly Id[]): Play {
 export function* summon(
   s: Scope, id: Id, given?: Position, as = s.you, how: How = "special",
 ): Play<Id | undefined> {
-  const pos = given ?? (yield* position(as));
-  const done = yield* s.g.do({ type: "summon", id, how, as, pos });
+  const pos = given ?? (isLink(printed(s.g, id)) ? "attack" : yield* position(as));
+  const where = yield* place(s.g, as, "monster", id);
+  const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where });
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
 
@@ -381,13 +410,13 @@ export function* link(s: Scope, to: Id): Play {
 }
 
 /** Whether there is a free place among your spells and traps. */
-export const spellRoom = (s: Scope): boolean => field(s, s.you, "spell").length < ROOM;
+export const spellRoom = (s: Scope): boolean => places(s.g, s.you, "spell").length > 0;
 
 /** Puts this monster on another as an Equip Spell. It is lost if either has gone, or there is no room. */
 export function* equipThis(s: Scope, to: Id | undefined): Play {
   if (!s.g.thing(s.self)) return;
   if (to === undefined || !spellRoom(s)) return void (yield* sendToGrave(s, [s.self]));
-  const state = { as: ["Spell", "Equip"], live: true, linked: to };
+  const state = { as: ["Spell", "Equip"], live: true, linked: to, ...(yield* place(s.g, s.you, "spell", s.self)) };
   yield* s.g.do({ type: "move", id: s.self, to: "spell", as: s.you, state });
 }
 
@@ -425,7 +454,8 @@ export const canSetFromDeck = (s: Scope, test: (face: Face) => boolean): boolean
 /** Sets a spell or trap from the deck, and shuffles. */
 export function* setFromDeck(s: Scope, test: (face: Face) => boolean): Play {
   for (const id of yield* choose(s, "set", settable(s, test))) {
-    yield* s.g.do({ type: "move", id, to: "spell", as: s.you, state: { down: true } });
+    const state = { down: true, ...(yield* place(s.g, s.you, "spell", id)) };
+    yield* s.g.do({ type: "move", id, to: "spell", as: s.you, state });
     yield* shuffleDeck(s);
   }
 }

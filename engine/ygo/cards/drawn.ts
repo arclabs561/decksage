@@ -2,7 +2,7 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, canSummon, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
+  attach, banish, banishThis, canSummon, canTurn, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
   canSetFromDeck, couldMake, discardAtRandom, discardOne, draw, equipOnly, equipYours, faceUp, fighting, forbid, grants, grave, inGrave, instead,
   isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, sendToGrave, setFromDeck, shuffleDeck, specialSummoned,
   spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, winDuel, yours, yourTurn,
@@ -69,7 +69,7 @@ export const drawn = {
       effect: {
         speed: 2,
         cost: banishThis,
-        targets: [monster((s, _, id) => s.g.thing(id)!.state.came?.from === "extra")],
+        targets: [monster((s, _, id) => s.g.thing(id)!.state.came?.from === "extra" && canTurn(s, id))],
         run: (c) => changePosition(c, target(c)),
       },
     },
@@ -126,7 +126,7 @@ export const drawn = {
     {
       once: "name",
       targets: [inGrave((s, f, id) =>
-        yours(s, id) && (f.atk === 2400 || f.atk === 2800) && f.def === 1000 && canSummon(s, id))],
+        yours(s, id) && (f.atk === 2400 || f.atk === 2800) && f.def === 1000 && canSummon(s, id, "defence"))],
       run: function* (c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "defence");
