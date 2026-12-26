@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawn } from "../ygo/cards/drawn.ts";
+import { monster as anyMonster, once } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import type { Facts, State } from "../ygo/types.ts";
 import type { Start } from "./ygo-table.ts";
@@ -12,11 +13,16 @@ import { LIBRARY, Table, monster, randomGame, set, spell, trap } from "./ygo-tab
 const FACTS: readonly Facts[] = [
   trap("Xyz Bento"),
   spell("Myutant Blast", "Equip"),
+  monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const CARDS = new Map<string, Entry>([
   ...FACTS.map((f): [string, Entry] =>
     [f.name, { facts: f, program: drawn[f.name as keyof typeof drawn] }]),
+  ["Damage Step Pointer", {
+    facts: trap("Damage Step Pointer"),
+    program: once({ during: ["damage"], targets: [anyMonster()], *run() {} }),
+  }],
   plain(monster("Some Xyz", 4, 2000, 1500, "Xyz")),
   plain(monster("Myutant Dark", 8, 2000, 2000)),
   plain(monster("Myutant Dark Too", 8, 2100, 2000)),
@@ -73,6 +79,36 @@ test("Myutant Blast trades its monster for one of another attribute from the dec
   assert.deepEqual([t.names("monster", 0), t.names("grave", 0), t.names("banished", 0)],
     [["Myutant Light"], ["Myutant Dark"], ["Myutant Blast"]]);
   assert.equal(stateOf(t, "Myutant Light").pos, "defence");
+});
+
+test("Reaper on the Nightmare attacks past monsters, and one card at random goes", () => {
+  const t = table({ monster: ["Reaper on the Nightmare"] },
+    { monster: ["Huge"], hand: ["Small", "Middle", "Wall"] })
+    .turns(1, "battle", "Reaper on the Nightmare -> player");
+  assert.deepEqual([t.life, t.names("hand", 1).length, t.names("grave", 1).length], [[8000, 7200], 2, 1]);
+});
+
+test("Reaper on the Nightmare survives a battle it loses", () => {
+  const t = table({ monster: ["Reaper on the Nightmare"] }, { monster: ["Huge"] }).turns(1)
+    .turns(1, "battle", "Huge -> Reaper on the Nightmare");
+  assert.deepEqual([t.names("monster", 0), t.life], [["Reaper on the Nightmare"], [5800, 8000]]);
+});
+
+test("Reaper on the Nightmare is destroyed after it is targeted, unless it is negated", () => {
+  const me = { monster: ["Reaper on the Nightmare"] };
+  const steal = table(me, { hand: ["Snatch Steal"] }).turns(1).turns(1, "activate:Snatch Steal");
+  assert.deepEqual([steal.names("monster", 1), steal.names("grave", 0)], [[], ["Reaper on the Nightmare"]]);
+  const drained = table(me, { hand: ["Snatch Steal"], spell: ["Skill Drain"] })
+    .turns(1).turns(1, "activate:Snatch Steal");
+  assert.deepEqual(drained.names("monster", 1), ["Reaper on the Nightmare"]);
+  assert.throws(() => table(me, { monster: ["Huge"], spell: ["Skill Drain"] })
+    .turns(1, "battle", "Reaper on the Nightmare -> player"), /never came up/);
+});
+
+test("Reaper on the Nightmare targeted during the damage step still does its damage", () => {
+  const t = table({ monster: ["Reaper on the Nightmare"], spell: [set("Damage Step Pointer")] })
+    .turns(1, "battle", "Reaper on the Nightmare -> player", "activate:Damage Step Pointer");
+  assert.deepEqual([t.life, t.names("monster", 0)], [[8000, 7200], []]);
 });
 
 test("random duels with the drawn cards end", () => {

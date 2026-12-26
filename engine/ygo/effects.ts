@@ -81,18 +81,31 @@ const change = (
   change: (s, face) => ({ ...face, ...to(s, face) }),
 });
 
+/** What a card can still do while it is negated, though it does nothing. */
+const USED: readonly Ability["kind"][] = ["card", "use", "equip"];
+
 /** Takes away what these cards do. What they activate still can be, for nothing. */
 export const negates = (affects: (s: Scope, face: Face, id: Id) => boolean): Static =>
   change("negate", affects, (_, face) => ({
     negated: true,
     abilities: face.abilities.filter((a) =>
-      a.kind === "trigger" ? !a.quiet : !["static", "replace", "forbid"].includes(a.kind)),
+      a.kind === "trigger" ? !a.quiet : USED.includes(a.kind)),
   }));
 
 export const linked = (s: Scope): Id | undefined => s.g.known(s.self).state.linked;
 
 export const takesControl: Static =
   change("control", (s, _, id) => id === linked(s), (s) => ({ claimed: s.you }));
+
+/** Destroys this card once an effect that targets it has resolved, or after damage if that is still to come. */
+export const destroyedIfTargeted: Trigger = then("fade",
+  (s, e) => s.g.known(e.id).state.item!.targets.flat().includes(s.self),
+  function* (c) {
+    const { battle, moment } = c.g.table;
+    const waits = battle && !battle.fought && moment !== "open";
+    if (waits) yield* until(c, "battle", then("fought", () => true, (d) => destroy(d, [d.self])));
+    else yield* destroy(c, [c.self]);
+  });
 
 // Targets --------------------------------------------------------------------
 
@@ -194,6 +207,14 @@ export function* turnUp(s: Scope, ids: readonly Id[]): Play {
     ({ type: "flip", id, pos: s.g.thing(id)!.state.pos ?? "defence" }) as const));
 }
 
+export function* discardAtRandom(s: Scope, player: Player): Play {
+  const hand = s.g.zone("hand", player);
+  if (!hand.length) return;
+  const [done] = yield* s.g.do({ type: "chance", below: hand.length });
+  const id = hand[done?.type === "chance" ? done.result! : 0]!;
+  yield* s.g.do({ type: "move", id, to: "grave", how: "discard" });
+}
+
 /** Puts a card under an Xyz Monster. */
 export function* attach(s: Scope, id: Id, to: Id): Play {
   yield* s.g.do({ type: "move", id, to: "material", state: { linked: to } });
@@ -236,7 +257,7 @@ export function* search(s: Scope, test: (face: Face) => boolean): Play<Id | unde
 }
 
 /** Adds an ability that lasts for a while, whatever happens to this card. */
-export function* until(s: Scope, end: "turn" | "battle", ability: Static | Forbid): Play {
+export function* until(s: Scope, end: "turn" | "battle", ability: Static | Forbid | Trigger): Play {
   yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: end } });
 }
 

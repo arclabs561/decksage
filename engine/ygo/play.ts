@@ -436,8 +436,9 @@ const foes = (g: Game): Id[] => controlled(g, other(g.table.active), "monster");
 
 /** Everything this monster could attack. `null` is the other player. */
 const aims = (g: Game, id: Id): (Id | null)[] => {
-  const there = foes(g);
-  return (there.length ? there : [null]).filter((target) => g.allows({ type: "attack", id, target }));
+  const there: (Id | null)[] = foes(g);
+  if (!there.length || g.face(id).abilities.some((a) => a.kind === "direct")) there.push(null);
+  return there.filter((target) => g.allows({ type: "attack", id, target }));
 };
 
 function* battlePhase(g: Game): Play {
@@ -531,5 +532,5 @@ function* fight(g: Game, id: Id, target: Id | null): Play {
       beat(target);
     }
   }
-  yield* g.do(...events);
+  yield* g.do(...events, { type: "fought" });
 }

@@ -92,6 +92,8 @@ export interface Attempt {
 export interface Battle {
   readonly attacker: Id;
   readonly target: Id | null;
+  /** Whether the damage has been worked out. */
+  readonly fought?: boolean;
 }
 
 export interface Table {
@@ -152,10 +154,14 @@ export type Event =
   | { type: "aim"; target: Id | null }
   /** The start of the damage step, before anything is turned face-up. */
   | { type: "damage step"; id: Id; target: Id | null }
+  /** The damage has been worked out, but nothing has been destroyed yet. */
+  | { type: "fought" }
   | { type: "battle over" }
   | { type: "lasting"; effect: Core.Lasting<Ygo> }
   | { type: "expire"; until: string }
   | { type: "spend"; what: string }
+  /** A random number from zero, which the event has once it has happened. */
+  | { type: "chance"; below: number; result?: number }
   | { type: "shuffle"; zone: Zone; player: Player };
 
 export type EventOf<K extends Event["type"]> = Extract<Event, { type: K }>;
@@ -194,7 +200,9 @@ export type Own =
   /** An effect its controller chooses to use. */
   | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
   /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */
-  | { readonly kind: "equip"; readonly to?: Target };
+  | { readonly kind: "equip"; readonly to?: Target }
+  /** Can attack the other player past their monsters. */
+  | { readonly kind: "direct" };
 
 export type Ygo = {
   event: Event;

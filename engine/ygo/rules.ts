@@ -194,6 +194,7 @@ export function rulebook(library: Library): Rulebook {
       },
       aim: { commit: (w, e, g) => w.table({ battle: { ...g.table.battle!, target: e.target } }) },
       "damage step": {},
+      fought: { commit: (w, _, g) => w.table({ battle: { ...g.table.battle!, fought: true } }) },
       "battle over": {
         commit: (w) => {
           w.table({ battle: null });
@@ -203,6 +204,7 @@ export function rulebook(library: Library): Rulebook {
       lasting: { commit: (w, e) => w.last(e.effect) },
       expire: { commit: (w, e) => w.expire(e.until) },
       spend: { commit: (w, e, g) => w.table({ spent: [...g.table.spent, e.what] }) },
+      chance: { commit: (w, e) => ({ ...e, result: w.random(e.below) }) },
       shuffle: { commit: (w, e) => w.shuffle(e.zone, e.player) },
     },
   };

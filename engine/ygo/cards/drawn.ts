@@ -2,7 +2,8 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, changePosition, choose, equipOnly, grave, isMonster, justNow, linked,
+  attach, banish, banishThis, changePosition, choose, destroyedIfTargeted,
+  discardAtRandom, equipOnly, forbid, grave, isMonster, justNow, linked,
   monster, named, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned, summon,
   target, whose, yours,
 } from "../effects.ts";
@@ -72,4 +73,14 @@ export const drawn = {
       },
     },
   ),
+
+  "Reaper on the Nightmare": [
+    forbid("destroy", (s, e) => e.id === s.self && e.battle === true),
+    destroyedIfTargeted,
+    { kind: "direct" },
+    on("damage",
+      (s, e) => e.source === s.self && e.battle === true && e.player !== s.you &&
+        s.g.table.battle?.target === null,
+      { run: (c) => discardAtRandom(c, other(c.you)) }),
+  ],
 } satisfies Record<string, Program>;
