@@ -1,0 +1,46 @@
+// What each of the second ten cards drawn at random does.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CARDS } from "./ygo-drawn-2-cards.ts";
+import type { Start } from "./ygo-table.ts";
+import { Table, set } from "./ygo-table.ts";
+
+const table = (me: Start, foe: Start = {}): Table => new Table(me, foe, CARDS);
+
+test("The Man with the Mark takes the temple, or a spell that names it, to the hand or graveyard", () => {
+  const me = { hand: ["The Man with the Mark"], deck: ["Temple of the Kings", "Temple Guide", "Umi", "Small"] };
+  const kept = table(me).turns(1, "summon:The Man with the Mark", "yes", "Temple Guide", "to:hand");
+  assert.deepEqual(kept.names("hand", 0).filter((n) => n !== "Small"), ["Temple Guide"]);
+  const sent = table(me).turns(1, "summon:The Man with the Mark", "yes", "Temple of the Kings", "to:grave");
+  assert.deepEqual(sent.names("grave", 0), ["Temple of the Kings"]);
+  assert.throws(() => table(me).turns(1, "summon:The Man with the Mark", "yes", "Umi"), /never came up/);
+  assert.throws(() => table({ ...me, deck: ["Umi", "Small"] }).turns(1, "summon:The Man with the Mark", "yes"), /never came up/);
+});
+
+test("The Man with the Mark and Apophis monsters cannot be destroyed while the temple stands", () => {
+  const mine = { monster: ["The Man with the Mark", "Some Apophis", "Small"], hand: ["Wipe"] };
+  const safe = table({ ...mine, spell: ["Temple of the Kings"] }, { monster: ["Huge"] });
+  safe.turns(1, "activate:Wipe");
+  assert.deepEqual([safe.names("monster", 0), safe.names("monster", 1)],
+    [["The Man with the Mark", "Some Apophis"], []]);
+  const bare = table({ ...mine, spell: [set("Temple of the Kings")] }, { monster: ["Huge"] });
+  bare.turns(1, "activate:Wipe");
+  assert.deepEqual(bare.names("monster", 0), []);
+});
+
+test("The Man with the Mark survives battle, but his player still takes the damage", () => {
+  const t = table({ monster: ["The Man with the Mark"], spell: ["Temple of the Kings"] }, { monster: ["Huge"] })
+    .turns(2, "1 battle", "Huge -> The Man with the Mark");
+  assert.deepEqual([t.names("monster", 0), t.life[0]], [["The Man with the Mark"], 8000 - 1900]);
+});
+
+test("The Man with the Mark keeps his player's temple from being destroyed, and nobody else's", () => {
+  const foe = { hand: ["Mystical Space Typhoon"] };
+  const typhoon = ["1 activate:Mystical Space Typhoon", "Temple of the Kings"];
+  const safe = table({ monster: ["The Man with the Mark"], spell: ["Temple of the Kings", "Umi"] }, foe).turns(2, ...typhoon);
+  assert.deepEqual(safe.names("spell", 0), ["Temple of the Kings", "Umi"]);
+  const theirs = table({ monster: ["The Man with the Mark"] }, { spell: ["Temple of the Kings"], hand: ["Mystical Space Typhoon"] })
+    .turns(2, "1 activate:Mystical Space Typhoon");
+  assert.deepEqual(theirs.names("spell", 1), []);
+});

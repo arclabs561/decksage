@@ -2,6 +2,7 @@
 
 import { design } from "./cards/design.ts";
 import { drawn } from "./cards/drawn.ts";
+import { drawn2 } from "./cards/drawn-2.ts";
 import { writtenFor } from "./written-for.ts";
 import type { Entry, Library } from "./rules.ts";
 import type { Facts, Program } from "./types.ts";
@@ -20,7 +21,7 @@ export interface Programs {
 }
 
 export const OURS: Programs = {
-  programs: { ...design, ...drawn },
+  programs: { ...design, ...drawn, ...drawn2 },
   writtenFor,
   unfinished: { "Reaper on the Nightmare": "Fusion Summon" },
 };
@@ -38,6 +39,9 @@ export const fingerprint = (text: string): string => {
 const plain = (row: Row): boolean => row.kinds.includes("Normal") && row.kinds.includes("Monster") &&
   !row.kinds.includes("Pendulum");
 
+/** Everything a card's text puts in quotes, which is how it names other cards. */
+const mentions = (text: string): string[] => [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+
 /**
  * Every card, with its program if it can be played exactly. `review` names the
  * programs left out because the card's text has changed since, or is not there.
@@ -46,7 +50,8 @@ export function join(
   rows: readonly Row[], { programs, writtenFor, unfinished }: Programs = OURS,
 ): { library: Library; review: string[] } {
   const library = new Map<string, Entry>();
-  for (const { text, ...facts } of rows) {
+  for (const { text, ...printed } of rows) {
+    const facts = { ...printed, mentions: mentions(text) };
     const current = writtenFor[facts.name] === fingerprint(text) && !(facts.name in unfinished);
     const program = plain({ ...facts, text }) ? [] : current ? programs[facts.name] : undefined;
     library.set(facts.name, { facts, ...(program ? { program } : {}) });

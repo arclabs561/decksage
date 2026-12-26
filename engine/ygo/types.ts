@@ -28,6 +28,8 @@ export interface Facts {
   readonly level: number | null;
   readonly atk: number | null;
   readonly def: number | null;
+  /** The names in its text, for cards that ask what another one mentions. */
+  readonly mentions?: readonly string[];
 }
 
 export interface Face extends Facts {

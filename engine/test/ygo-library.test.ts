@@ -34,6 +34,11 @@ test("only cards whose program was written for today's text can be played", () =
   assert.throws(() => newGame({ library, decks: [deck, deck], seed: 1 }), /Changed; Half; Scales; Unwritten/);
 });
 
+test("a card knows the names its text mentions", () => {
+  const { library } = join([{ ...spell("Guide"), text: 'Add 1 "Some Temple" or "Some Tomb" to your hand.' }]);
+  assert.deepEqual(library.get("Guide")!.facts.mentions, ["Some Temple", "Some Tomb"]);
+});
+
 const path = process.env["DECKSAGE_YGO_FACTS"];
 test("our programs fit the real cards, and duels with them end", { skip: !path && "no card database" }, () => {
   const real = JSON.parse(readFileSync(path!, "utf8")) as Row[];

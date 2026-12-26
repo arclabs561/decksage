@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { card as option, makeable, position, yes } from "./play.ts";
+import { card as option, makeable, pick, position, yes } from "./play.ts";
 import { ROOM, controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
@@ -60,6 +60,10 @@ export const then = <K extends Event["type"]>(
 ): Trigger => ({ ...on(type, when, { run }), quiet: true });
 
 export const flip = (effect: Effect): Trigger => on("flip", (s, e) => e.id === s.self, effect);
+
+/** When this monster is Normal or Special Summoned, which its player may use. */
+export const summoned = (effect: Effect): Trigger =>
+  on("move", (s, e) => e.now === s.self && e.summon !== undefined && e.summon !== "set", effect, { optional: true });
 
 /** When this card goes from the field to the graveyard. */
 export const sentToGrave = (effect: Effect, optional = false): Trigger =>
@@ -255,6 +259,8 @@ export const theirDoing = (s: Scope, e: EventOf<"move">): boolean => {
   const { cause } = s.g.table;
   return e.battle === true || (cause !== null && cause.player !== s.you);
 };
+/** Whether a card effect is destroying this, and not a battle or a rule. */
+export const byEffect = (s: Scope, e: EventOf<"destroy">): boolean => !e.battle && s.g.table.cause !== null;
 /** Whether these two are fighting each other. */
 export const fighting = (s: Scope, a: Id, b: Id): boolean => {
   const { attacker, target: against } = s.g.table.battle ?? {};
@@ -368,12 +374,20 @@ export function* link(s: Scope, to: Id): Play {
 export const shuffleDeck = (s: Scope): Play<unknown> =>
   s.g.do({ type: "shuffle", zone: "deck", player: s.you });
 
-/** Takes a card from the deck to the hand, and shuffles. */
-export function* search(s: Scope, test: (face: Face) => boolean): Play<Id | undefined> {
+/** Whether your deck has such a card. */
+export const inDeck = (s: Scope, test: (face: Face) => boolean): boolean =>
+  s.g.zone("deck", s.you).some((id) => test(s.g.face(id)));
+
+/** Takes a card from the deck to the hand, or somewhere else you pick, and shuffles. */
+export function* search(
+  s: Scope, test: (face: Face) => boolean, to: readonly ("hand" | "grave")[] = ["hand"],
+): Play<Id | undefined> {
   const found = s.g.zone("deck", s.you).filter((id) => test(s.g.face(id)));
   const [id] = yield* choose(s, "add to hand", found);
   if (id === undefined) return undefined;
-  const done = yield* s.g.do({ type: "move", id, to: "hand" });
+  const options = to.map((zone) => ({ kind: "to", label: zone, data: {} }));
+  const where = to[to.length > 1 ? (yield* pick(s.you, "where", options))[0]! : 0]!;
+  const done = yield* s.g.do({ type: "move", id, to: where });
   yield* shuffleDeck(s);
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
