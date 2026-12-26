@@ -7,11 +7,18 @@ of cheap, falsifiable checks. This runs them for one game:
 1. **Determinism.** The same deck pair on the same seed schedule returns an
    identical per-game result vector. A simulator that varies run to run cannot
    support a comparison.
-2. **Self-consistency.** Wins + losses + draws equals games played.
-3. **Degeneracy detection.** A mirror match under a deterministic policy must be
-   reported as degenerate, not as a decisive result.
-4. **Refusal honesty.** A game with no runnable engine refuses with a reason
+2. **Self-consistency.** Every game asked for was played to an end, and wins +
+   losses + draws equals that number.
+3. **Even mirror.** Paired games share a seed and swap seats, so one deck and
+   one player against themselves must split exactly. A lopsided mirror means the
+   seat, not the deck, is being measured. Needs a seeded engine.
+4. **Direction.** The simple player beats the random one with the same deck. An
+   adapter that credits the wrong seat fails here.
+5. **Refusal honesty.** A game with no runnable engine refuses with a reason
    instead of returning zeroes.
+
+Passing these is necessary, not sufficient: ADR-0004 also asks for a positive
+control between decks and agreement with real results, which need a reference set.
 
 Exit codes: 0 all checks passed for the selected game, 1 a check failed,
 2 the engine is not installed here (nothing was proven either way).
@@ -28,29 +35,54 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from ml.simulation import DeckList, Game, Refusal, SimStatus, for_game
+from ml.simulation import (
+    DeckList,
+    Game,
+    RandomPlayer,
+    Refusal,
+    environment,
+    for_game,
+    play_batch,
+    simple_player,
+)
+
+
+_DECKS = {
+    # Burn, because the simple player aims everything at the opponent, boosts included.
+    Game.MAGIC: {"Mountain": 24, "Shock": 4, "Lightning Bolt": 4, "Abrade": 4}
+    | {"Raging Goblin": 4, "Goblin Piker": 4, "Goblin Chainwhirler": 4, "Hill Giant": 4}
+    | {"Bonecrusher Giant": 4, "Lava Spike": 4},
+    Game.YUGIOH: {"Summoned Skull": 3, "La Jinn the Mystical Genie of the Lamp": 3}
+    | {"Vorse Raider": 3, "Gemini Elf": 3, "Giant Rat": 3, "Mystic Tomato": 3, "Sangan": 3}
+    | {"Man-Eater Bug": 3, "Fissure": 3, "Smashing Ground": 3, "Mystical Space Typhoon": 3}
+    | {"Mirror Force": 3, "Pot of Greed": 2, "Polymerization": 2},
+}
 
 
 def _sample_deck(game: Game) -> DeckList:
-    """A deck the engine itself ships, so the check is not about our card data."""
+    """A deck made for this check: legal to the engine, and no claim about any format."""
     if game is Game.POKEMON:
         from kaggle_environments.envs.cabt import cabt as cabt_module
 
         ids = list(cabt_module.deck)
-        cards: dict[str, int] = {}
-        mapping: dict[str, int] = {}
-        for card_id in ids:
-            name = f"id_{card_id}"
-            cards[name] = cards.get(name, 0) + 1
-            mapping[name] = card_id
-        return DeckList(game, cards, name="engine-sample", card_ids=mapping)
-    raise Refusal(game, "no sample deck available for this game")
+        cards = {f"id_{i}": ids.count(i) for i in ids}
+        return DeckList(game, cards, "engine-sample", {f"id_{i}": i for i in ids})
+    if game is Game.FORCE_OF_WILL:
+        from ml.simulation.force_of_will import ForceOfWillEnvironment
+
+        facts = ForceOfWillEnvironment().facts.playable().values()
+        light = [c for c in facts if c.kind == "resonator" and set(c.cost) <= {"W"}]
+        light.sort(key=lambda c: (c.total_cost, c.name))
+        rulers = [c.name for c in facts if c.kind == "ruler"][:2]
+        cards = {c.name: 4 for c in light[:10]} | {"Light Magic Stone": 10}
+        return DeckList(game, cards | dict.fromkeys(rulers, 1), "light")
+    return DeckList(game, _DECKS[game], "sample")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", default="pokemon", choices=[g.value for g in Game])
-    parser.add_argument("--games", type=int, default=8)
+    parser.add_argument("--games", type=int, default=20, help="even, so that seats pair up")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
@@ -98,21 +130,29 @@ def main() -> int:
     checks.append(
         {
             "name": "self_consistency",
-            "passed": total == first.games,
+            "passed": total == first.games == args.games,
             "detail": f"wins_a={first.wins_a} wins_b={first.wins_b} draws={first.draws} games={first.games}",
         }
     )
 
-    # a deterministic policy in a mirror match cannot rank the same deck twice
-    mirror = deck.cards == deck.cards
-    degenerate_reported = first.status is SimStatus.PARTIAL and any(
-        "degenerate" in note for note in first.notes
-    )
+    env = environment(game)
     checks.append(
         {
-            "name": "degeneracy_reported",
-            "passed": (not mirror) or degenerate_reported,
-            "detail": f"mirror={mirror} status={first.status} notes={first.notes[:1]}",
+            "name": "even_mirror",
+            "passed": env.repeatable and first.wins_a == first.wins_b,
+            "detail": f"seeded engine={env.repeatable} wins {first.wins_a}-{first.wins_b}",
+        }
+    )
+    try:
+        players = [simple_player(game), RandomPlayer()]
+        skill = play_batch(env, deck, deck, players, args.games, args.seed)
+    finally:
+        env.close()
+    checks.append(
+        {
+            "name": "direction",
+            "passed": skill.wins_a > skill.wins_b,
+            "detail": f"{players[0].name} against random: {skill.wins_a}-{skill.wins_b}",
         }
     )
 
