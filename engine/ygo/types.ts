@@ -132,6 +132,8 @@ export interface Table {
   readonly lost: readonly { player: Player; reason: string }[];
   /** Things that can be done once a turn, and have been. */
   readonly spent: readonly string[];
+  /** How many effects have been activated so far. */
+  readonly activated: number;
   /** What has happened that can be responded to now. */
   readonly recent: readonly Event[];
 }

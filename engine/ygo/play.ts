@@ -422,7 +422,10 @@ function* main(g: Game): Play<"battle" | "end"> {
     const [at] = yield* pick(me, "main", [...actions.map((a) => a.option), ...leave]);
     const action = actions[at!];
     if (!action) {
+      const { activated } = g.table;
       yield* window(g);
+      // If anybody responds to that, the phase goes on.
+      if (g.table.activated > activated) continue;
       return leave[at! - actions.length]!.kind as "battle" | "end";
     }
     yield* window(g, "open", yield* action.run());

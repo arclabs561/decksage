@@ -222,7 +222,12 @@ export function rulebook(library: Library): Rulebook {
         },
       },
       activate: {},
-      chain: { commit: (w, e) => void w.create("", e.player, "chain", { item: e.item }) },
+      chain: {
+        commit: (w, e, g) => {
+          w.create("", e.player, "chain", { item: e.item });
+          w.table({ activated: g.table.activated + 1 });
+        },
+      },
       negate: {
         commit: (w, e, g) => w.state(e.link, { item: { ...g.thing(e.link)!.state.item!, negated: true } }),
       },

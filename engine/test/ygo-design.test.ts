@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Session } from "../core/core.ts";
 import { missing, newGame, observe, playGame } from "../ygo/game.ts";
+import { CARDS } from "./ygo-drawn-2-cards.ts";
 import { DECK, LIBRARY, Table, guard, set } from "./ygo-table.ts";
 
 const DOWN = "face-down card";
@@ -260,4 +261,12 @@ test("a card nobody has written a program for is refused", () => {
   const deck = { main: ["Unknown", "Small"], extra: [] };
   assert.deepEqual(missing(library, [deck]), ["Unknown"]);
   assert.throws(() => newGame({ library, decks: [deck, deck], seed: 1 }), /no program for: Unknown/);
+});
+
+test("the turn player goes on with a phase if somebody responds to its end", () => {
+  const start = () =>
+    new Table({ spell: [set("Let Go")] }, { monster: ["Middle"], hand: ["Wall"] }, CARDS);
+  const t = start().turns(2, "1 end", "0 activate:Let Go", "1 summon:Wall", "1 end");
+  assert.deepEqual(t.names("monster", 1), ["Wall"]);
+  assert.throws(() => start().turns(2, "1 end", "1 summon:Wall"), /never came up/);
 });

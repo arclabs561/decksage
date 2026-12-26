@@ -353,6 +353,6 @@ test("What Stage Divers adds cannot be summoned, set or used by you until the tu
   assert.throws(() => start("Kuriboh", { hand: ["Come Back"], grave: ["Kuriboh"] })
     .turns(1, use, "activate:Come Back"), /never came up/);
   const hit = "Middle -> Small";
-  assert.throws(() => start("Kuriboh").turns(2, "1 battle", `0 ${use}`, hit, "0 activate:Kuriboh"), /never came up/);
-  assert.ok(start("Sangan", { hand: ["Kuriboh"] }).turns(2, "1 battle", `0 ${use}`, hit, "0 activate:Kuriboh"));
+  assert.throws(() => start("Kuriboh").turns(2, "1 battle", hit, `0 ${use}`, "0 activate:Kuriboh"), /never came up/);
+  assert.ok(start("Sangan", { hand: ["Kuriboh"] }).turns(2, "1 battle", hit, `0 ${use}`, "0 activate:Kuriboh"));
 });
