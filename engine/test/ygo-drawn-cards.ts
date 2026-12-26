@@ -2,7 +2,7 @@
 // are stood in for by made-up ones.
 
 import { drawn } from "../ygo/cards/drawn.ts";
-import { change, monster as anyMonster, once } from "../ygo/effects.ts";
+import { change, choose, monster as anyMonster, once, summon, xyz } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
@@ -15,6 +15,7 @@ const FACTS: readonly Facts[] = [
   spell("Myutant Blast", "Equip"),
   monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
   monster("Chaos Archfiend", 8, 3000, 2000, "Synchro", "Effect"),
+  monster("Raidraptor - Necro Vulture", 4, 1000, 1600, "Effect"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 export const CARDS = new Map<string, Entry>([
@@ -36,6 +37,16 @@ export const CARDS = new Map<string, Entry>([
   plain(monster("Myutant Dark Too", 8, 2100, 2000)),
   plain({ ...monster("Myutant Light", 8, 2200, 2000), attribute: "LIGHT" }),
   plain(monster("Myutant Small", 4, 500, 500)),
+  ["Some Rank Four", { facts: monster("Some Rank Four", 4, 2300, 1000, "Xyz"), program: [xyz(2)] }],
+  ["Rank-Up-Magic Stand-In", {
+    facts: spell("Rank-Up-Magic Stand-In"),
+    program: once({
+      *run(c) {
+        const there = c.g.zone("extra", c.you).filter((id) => c.g.face(id).kinds.includes("Xyz"));
+        for (const id of yield* choose(c, "summon", there)) yield* summon(c, id, "attack", c.you, "xyz");
+      },
+    }),
+  }],
   plain({ ...monster("Light Tuner", 4, 900, 900, "Tuner"), attribute: "LIGHT" }),
   plain(monster("Dark Tuner", 4, 900, 900, "Tuner")),
   plain(monster("Some Chaos Synchro", 8, 2700, 2000, "Synchro")),

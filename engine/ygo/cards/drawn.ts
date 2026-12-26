@@ -2,10 +2,10 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, canSummon, change, changePosition, choose, destroy, destroyedIfTargeted,
+  attach, banish, banishThis, canSummon, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
   discardAtRandom, equipOnly, faceUp, forbid, grants, grave, inGrave, instead,
-  isMonster, justNow, link, linked, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
-  spellOrTrap, stays, summon, synchro, target, theirDoing, then, until, whose, yours,
+  isMonster, isSpell, justNow, link, linked, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  spellOrTrap, stays, summon, synchro, target, theirDoing, then, toHand, tribute, until, whose, yours,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
 
@@ -22,6 +22,8 @@ const isChaosSynchro = (s: Scope, id: Id): boolean => {
   return face.kinds.includes("Synchro") && named(face, "Chaos") && face.name !== "Chaos Archfiend" &&
     canSummon(s, id);
 };
+
+const isRankUp = (id: Id, s: Scope): boolean => named(printed(s.g, id), "Rank-Up-Magic");
 
 export const drawn = {
   "Xyz Bento": once(
@@ -143,5 +145,24 @@ export const drawn = {
         },
       },
       { optional: true }),
+  ],
+
+  "Raidraptor - Necro Vulture": [
+    {
+      kind: "use",
+      effect: {
+        once: "card",
+        cost: tribute((_, f) => named(f, "Raidraptor")),
+        targets: [cardInGrave((s, f, id) => yours(s, id) && isSpell(f) && isRankUp(id, s))],
+        run: function* (c) {
+          yield* toHand(c, target(c));
+          yield* until(c, "turn", forbid("attempt", (s, e) => e.player === s.you && e.how === "xyz"));
+          yield* until(c, "turn", forbid("summon", (s, e) => {
+            const { cause } = s.g.table;
+            return e.as === s.you && e.how === "xyz" && !(cause && isRankUp(cause.id, s));
+          }));
+        },
+      },
+    },
   ],
 } satisfies Record<string, Program>;

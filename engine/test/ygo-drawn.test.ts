@@ -192,3 +192,30 @@ test("Chaos Archfiend leaves another behind only when the other player removes i
   fought.turns(1, "battle", "Chaos Archfiend -> Huge", "yes:use Chaos Archfiend", "attack");
   assert.deepEqual(fought.names("monster", 0), ["Some Chaos Synchro"]);
 });
+
+test("an Xyz Monster keeps its materials under it until it leaves", () => {
+  const start = { monster: ["Small", "Middle"], extra: ["Some Rank Four"] };
+  const t = table(start, { monster: ["Huge"] }).turns(1, "xyz:Some Rank Four", "attack");
+  assert.deepEqual([t.names("monster", 0), t.names("material", 0)], [["Some Rank Four"], ["Small", "Middle"]]);
+  t.turns(1, "1 battle", "Huge -> Some Rank Four");
+  assert.deepEqual(t.names("grave", 0).toSorted(), ["Middle", "Small", "Some Rank Four"]);
+  const negated = table(start, { spell: [set("Solemn Judgment")] })
+    .turns(1, "xyz:Some Rank Four", "attack", "1 activate:Solemn Judgment");
+  assert.deepEqual([negated.names("material", 0), negated.names("grave", 0).toSorted()],
+    [[], ["Middle", "Small", "Some Rank Four"]]);
+});
+
+test("Raidraptor - Necro Vulture pays with itself, and then only Rank-Up-Magic can Xyz Summon", () => {
+  const start = {
+    monster: ["Raidraptor - Necro Vulture", "Small", "Middle"], grave: ["Rank-Up-Magic Stand-In"],
+    extra: ["Some Rank Four"],
+  };
+  const use = "activate:Raidraptor - Necro Vulture";
+  const t = table(start).turns(1, use);
+  assert.deepEqual([t.names("hand", 0).includes("Rank-Up-Magic Stand-In"), t.names("grave", 0)],
+    [true, ["Raidraptor - Necro Vulture"]]);
+  assert.throws(() => table(start).turns(1, use, "xyz:Some Rank Four"), /never came up/);
+  const ranked = table(start).turns(1, use, "activate:Rank-Up-Magic Stand-In");
+  assert.ok(ranked.names("monster", 0).includes("Some Rank Four"));
+  table(start).turns(3, use, "1 end", "0 xyz:Some Rank Four");
+});

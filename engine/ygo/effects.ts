@@ -162,7 +162,8 @@ const at = (zone: Zone) => (test: Test = () => true): Target =>
   ({ zone, ok: (s, id) => test(s, s.g.face(id), id) });
 export const monster = at("monster");
 export const spellOrTrap = at("spell");
-export const inGrave = (test: Test): Target => at("grave")((s, f, id) => isMonster(f) && test(s, f, id));
+export const cardInGrave = at("grave");
+export const inGrave = (test: Test): Target => cardInGrave((s, f, id) => isMonster(f) && test(s, f, id));
 
 export const yours = (s: Scope, id: Id): boolean => s.g.thing(id)?.controller === s.you;
 export const faceUp = (s: Scope, id: Id): boolean => !s.g.thing(id)?.state.down;
@@ -198,6 +199,19 @@ export const banishThis: Cost = {
   *pay(s) {
     yield* s.g.do({ type: "move", id: s.self, to: "banished" });
   },
+};
+
+/** Tributes one of your monsters, which can be this one. */
+export const tribute = (test: Test): Cost => {
+  const there = (s: Scope) => field(s, s.you).filter((id) => test(s, s.g.face(id), id));
+  return {
+    can: (s) => there(s).length > 0,
+    *pay(s) {
+      for (const id of yield* choose(s, "tribute", there(s))) {
+        yield* s.g.do({ type: "move", id, to: "grave", how: "tribute" });
+      }
+    },
+  };
 };
 
 // Verbs ----------------------------------------------------------------------
@@ -238,6 +252,10 @@ export function* banish(s: Scope, ids: readonly Id[]): Play {
 /** Sends cards to the graveyard without destroying them, and says whether any went. */
 export function* sendToGrave(s: Scope, ids: readonly Id[]): Play<boolean> {
   return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "grave" }) as const))).length > 0;
+}
+
+export function* toHand(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "hand" }) as const));
 }
 
 /** Negates a link of the chain and destroys its card. */
