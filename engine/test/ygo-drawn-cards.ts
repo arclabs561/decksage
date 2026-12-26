@@ -2,7 +2,9 @@
 // are stood in for by made-up ones.
 
 import { drawn } from "../ygo/cards/drawn.ts";
-import { change, choose, destroy, equip, monster as anyMonster, once, stays, summon, xyz } from "../ygo/effects.ts";
+import {
+  canSummon, change, choose, destroy, equip, inGrave, monster as anyMonster, once, stays, summon, target, xyz, yours,
+} from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
@@ -18,6 +20,7 @@ const FACTS: readonly Facts[] = [
   monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
   monster("Chaos Archfiend", 8, 3000, 2000, "Synchro", "Effect"),
   monster("Raidraptor - Necro Vulture", 4, 1000, 1600, "Effect"),
+  monster("Brotherhood of the Fire Fist - Ram", 3, 900, 900, "Effect"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 export const CARDS = new Map<string, Entry>([
@@ -58,6 +61,22 @@ export const CARDS = new Map<string, Entry>([
     facts: spell("Wipe"),
     program: once({ run: (c) => destroy(c, c.g.all("monster")) }),
   }],
+  ...["Red", "Blue", "Green"].map((n): [string, Entry] => [`Fire Formation - ${n}`, {
+    facts: spell(`Fire Formation - ${n}`, "Continuous"), program: stays({}),
+  }]),
+  ...["Fire Fist Caller", "Plain Caller"].map((name): [string, Entry] => [name, {
+    facts: monster(name, 4, 1500, 1000, "Effect"),
+    program: [{
+      kind: "use",
+      effect: {
+        once: "card",
+        targets: [inGrave((s, f, id) => yours(s, id) && f.level === 3 && canSummon(s, id))],
+        *run(c) {
+          for (const id of target(c)) yield* summon(c, id, "attack");
+        },
+      },
+    }],
+  }]),
   plain({ ...monster("Light Tuner", 4, 900, 900, "Tuner"), attribute: "LIGHT" }),
   plain(monster("Dark Tuner", 4, 900, 900, "Tuner")),
   plain(monster("Some Chaos Synchro", 8, 2700, 2000, "Synchro")),

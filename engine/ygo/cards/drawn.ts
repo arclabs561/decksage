@@ -3,11 +3,11 @@
 
 import {
   attach, banish, banishThis, canSummon, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
-  couldMake, discardAtRandom, draw, equipOnly, faceUp, fighting, forbid, grants, grave, inGrave, instead,
-  isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  canSetFromDeck, couldMake, discardAtRandom, discardOne, draw, equipOnly, faceUp, fighting, forbid, grants, grave, inGrave, instead,
+  isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, sendToGrave, setFromDeck, shuffleDeck, specialSummoned,
   spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, winDuel, yours, yourTurn,
 } from "../effects.ts";
-import type { Id, Program, Scope } from "../effects.ts";
+import type { Face, Id, Program, Scope } from "../effects.ts";
 
 /** Level 8 "Myutant" monsters to summon in place of this one, from the hand or deck. */
 const otherMyutants = (s: Scope, instead: Id): Id[] =>
@@ -36,6 +36,13 @@ const normals = (s: Scope, { ids, battle }: { ids: readonly Id[]; battle?: boole
     return isMonster(face) && face.kinds.includes("Normal") && yours(s, id) &&
       s.g.allows({ type: "destroy", id, ...(battle ? { battle } : {}) });
   });
+
+/** "Fire Formation" cards with none of these names. */
+const otherFormation = (names: readonly string[]) => (f: Face): boolean =>
+  named(f, "Fire Formation") && !names.includes(f.name);
+
+/** The names of the cards in your graveyard. */
+const buried = (s: Scope): string[] => grave(s, s.you).map((id) => s.g.face(id).name);
 
 const isRankUp = (id: Id, s: Scope): boolean => named(printed(s.g, id), "Rank-Up-Magic");
 
@@ -222,5 +229,30 @@ export const drawn = {
         { ...e, ids: e.ids.filter((id) => !saved.includes(id)) },
       ];
     }, { zones: ["grave"] }),
+  ],
+
+  "Brotherhood of the Fire Fist - Ram": [
+    on("move", (s, e) => e.now === s.self && e.summon === "normal",
+      {
+        once: "name",
+        cost: discardOne,
+        targets: [spellOrTrap((s, f, id) => yours(s, id) && faceUp(s, id) && named(f, "Fire Formation") &&
+          canSetFromDeck(s, otherFormation([f.name])))],
+        run: function* (c) {
+          for (const id of target(c)) yield* setFromDeck(c, otherFormation([c.g.face(id).name]));
+        },
+      },
+      { optional: true }),
+    on("move",
+      (s, e) => {
+        const by = s.g.table.cause && printed(s.g, s.g.table.cause.id);
+        return e.now === s.self && e.to === "monster" && by !== null && isMonster(by) && named(by, "Fire Fist");
+      },
+      {
+        once: "name",
+        if: (s) => canSetFromDeck(s, otherFormation(buried(s))),
+        run: (c) => setFromDeck(c, otherFormation(buried(c))),
+      },
+      { optional: true }),
   ],
 } satisfies Record<string, Program>;

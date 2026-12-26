@@ -297,3 +297,34 @@ test("Phantasm Spiral Assault in the graveyard saves every Normal Monster at onc
   const declined = table(start).turns(1, "activate:Wipe", "0 no");
   assert.deepEqual(declined.names("monster", 0), []);
 });
+
+const RAM = "Brotherhood of the Fire Fist - Ram";
+const [RED, BLUE, GREEN] = ["Red", "Blue", "Green"].map((n) => `Fire Formation - ${n}`) as [string, string, string];
+
+test("Ram, Normal Summoned, sets a Fire Formation unlike the one it points at", () => {
+  const start: Start = { hand: [RAM, "Middle"], spell: [RED], deck: [RED, BLUE, GREEN, "Small", "Small"] };
+  const t = table(start).turns(1, `summon:${RAM}`, "yes", "card:Middle", `card:${GREEN}`);
+  assert.deepEqual([t.names("spell", 0).length, t.names("grave", 0)], [2, ["Middle"]]);
+  assert.equal(t.g.thing(t.find(GREEN, "spell"))!.state.down, true);
+  const never = (s: Start) => assert.throws(() => table(s).turns(1, `summon:${RAM}`, "yes"), /never came up/);
+  never({ ...start, deck: [RED, "Small", "Small"] });
+  never({ ...start, spell: [set(RED)] });
+  never({ ...start, spell: [RED, RED, RED, RED, RED] });
+});
+
+test("Ram sets nothing if what it points at has gone", () => {
+  const t = table({ hand: [RAM, "Middle"], spell: [RED], deck: [BLUE, GREEN, "Small", "Small"] },
+    { spell: [set("Mystical Space Typhoon")] })
+    .turns(1, `summon:${RAM}`, "yes", "card:Middle", "1 activate:Mystical Space Typhoon");
+  assert.deepEqual(t.names("spell", 0), []);
+});
+
+test("Ram, brought back by a Fire Fist monster, sets one not in your graveyard", () => {
+  const start = (caller: string): Start =>
+    ({ monster: [caller], grave: [RAM, RED], deck: [RED, BLUE, GREEN, "Small", "Small"] });
+  const t = table(start("Fire Fist Caller")).turns(1, "activate:Fire Fist Caller", "yes", `card:${BLUE}`);
+  assert.ok(t.find(BLUE, "spell"));
+  assert.throws(() => table(start("Fire Fist Caller")).turns(1, "activate:Fire Fist Caller", "yes", `card:${RED}`),
+    /never came up/);
+  assert.throws(() => table(start("Plain Caller")).turns(1, "activate:Plain Caller", "yes"), /never came up/);
+});

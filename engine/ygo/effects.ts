@@ -3,7 +3,7 @@
 // touches the board, so other cards always get their say.
 
 import { card as option, makeable, position, yes } from "./play.ts";
-import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
+import { ROOM, controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
   Replace, Scope, Static, Target, Trigger, Zone,
@@ -200,6 +200,16 @@ export const discardThis: Cost = {
   },
 };
 
+/** Discards one card of your choice. */
+export const discardOne: Cost = {
+  can: (s) => s.g.zone("hand", s.you).length > 0,
+  *pay(s) {
+    for (const id of yield* choose(s, "discard", s.g.zone("hand", s.you))) {
+      yield* s.g.do({ type: "move", id, to: "grave", how: "discard" });
+    }
+  },
+};
+
 export const banishThis: Cost = {
   can: (s) => s.g.thing(s.self) !== undefined,
   *pay(s) {
@@ -362,6 +372,24 @@ export function* search(s: Scope, test: (face: Face) => boolean): Play<Id | unde
   const done = yield* s.g.do({ type: "move", id, to: "hand" });
   yield* shuffleDeck(s);
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+const settable = (s: Scope, test: (face: Face) => boolean): Id[] =>
+  field(s, s.you, "spell").length >= ROOM ? [] : s.g.zone("deck", s.you).filter((id) => {
+    const face = s.g.face(id);
+    return !isMonster(face) && test(face);
+  });
+
+/** Whether your deck has such a spell or trap, and there is room to set it. */
+export const canSetFromDeck = (s: Scope, test: (face: Face) => boolean): boolean =>
+  settable(s, test).length > 0;
+
+/** Sets a spell or trap from the deck, and shuffles. */
+export function* setFromDeck(s: Scope, test: (face: Face) => boolean): Play {
+  for (const id of yield* choose(s, "set", settable(s, test))) {
+    yield* s.g.do({ type: "move", id, to: "spell", as: s.you, state: { down: true } });
+    yield* shuffleDeck(s);
+  }
 }
 
 /** Adds an ability that lasts for a while, whatever happens to this card. */
