@@ -1,7 +1,8 @@
 // What each event does, what order effects apply in, and what cannot happen.
 
+import type * as Core from "../core/core.ts";
 import type {
-  Event, EventOf, Face, Facts, Game, Id, Player, Program, Rulebook, Side, State, Static,
+  Event, EventOf, Face, Facts, Fow, Game, Id, Player, Program, Rulebook, Side, State, Static,
 } from "./types.ts";
 import { other, playerOf } from "./types.ts";
 
@@ -28,6 +29,8 @@ export interface Entry {
   readonly program?: Program;
 }
 export type Library = ReadonlyMap<string, Entry>;
+
+type Writer = Core.Writer<Fow>;
 
 const NOTHING: Face = {
   name: "", types: [], races: [], attributes: [], cost: null, atk: null, def: null, abilities: [],
@@ -114,7 +117,8 @@ export function rulebook(library: Library): Rulebook {
         case "control": {
           const thing = g.thing(e.id);
           // Nobody can take a J-ruler [1051.1b].
-          return !thing || thing.controller === e.player || isJRuler(g.face(e.id));
+          if (!thing || isJRuler(g.face(e.id))) return true;
+          return thing.controller === e.player && !thing.state.claims;
         }
         case "damage": {
           if (e.amount <= 0) return true;
@@ -183,6 +187,12 @@ export function rulebook(library: Library): Rulebook {
             ...(e.at ? { at: e.at } : {}),
           };
           const now = w.move(e.id, e.to, state, how);
+          if (thing.zone === "field") {
+            for (const id of g.all("field")) {
+              const claims = g.thing(id)!.state.claims;
+              if (claims?.some((c) => c.by === e.id)) claim(w, g, id, claims.filter((c) => c.by !== e.id));
+            }
+          }
           if (state.astral) {
             const names: [readonly string[], readonly string[]] = [...g.table.astral];
             names[thing.owner] = [...names[thing.owner], g.rulebook.base(g.thing(now)!).name];
@@ -236,8 +246,9 @@ export function rulebook(library: Library): Rulebook {
       recover: { commit: (w, e) => w.state(e.id, { rested: false }) },
       control: {
         commit: (w, e, g) => {
-          w.control(e.id, e.player);
-          w.state(e.id, { arrived: g.table.turn });
+          const { controller, state } = g.thing(e.id)!;
+          const claims = state.claims ?? [{ player: controller, by: null }];
+          claim(w, g, e.id, [...claims, { player: e.player, by: e.by ?? null }]);
         },
       },
       lasting: { commit: (w, e) => w.last(e.effect) },
@@ -304,6 +315,16 @@ export function rulebook(library: Library): Rulebook {
     if (!isJRuler(g.face(e.id))) return toGraveyard(g, e);
     return [{ type: "move", id: e.id, to: "ruler", state: { side: 0, astral: true } }];
   }
+}
+
+/** Gives a card to whoever has the last claim on it. */
+function claim(w: Writer, g: Game, id: Id, claims: NonNullable<State["claims"]>): void {
+  const { player } = claims.at(-1)!;
+  if (g.thing(id)!.controller !== player) {
+    w.control(id, player);
+    w.state(id, { arrived: g.table.turn });
+  }
+  w.state(id, { claims });
 }
 
 function lifeAfter(g: Game, player: 0 | 1, change: number): readonly [number, number] {

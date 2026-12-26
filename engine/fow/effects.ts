@@ -346,6 +346,12 @@ export function* gainControl(c: At, ids: readonly Id[]): Play {
   yield* c.g.do(...ids.map((id) => ({ type: "control", id, player: c.you }) as const));
 }
 
+/** The same, but only as long as this card stays in the field [909.9]. */
+export function* gainControlWhileHere(c: At, ids: readonly Id[]): Play {
+  if (c.g.thing(c.self)?.zone !== "field") return;
+  yield* c.g.do(...ids.map((id) => ({ type: "control", id, player: c.you, by: c.self }) as const));
+}
+
 export function* addCounters(c: At, ids: readonly Id[], name: string, change: number): Play {
   yield* c.g.do(...ids.map((id) => ({ type: "counters", id, name, change }) as const));
 }

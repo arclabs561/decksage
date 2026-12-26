@@ -4,11 +4,11 @@
 import {
   activate, addCounters, adjust, asRuler, attacks, bane, banishThis, barrier, buried, cancel,
   cannotChase, card, chant, cheaper, choose, chooseOne, copyToField, counters, double, drain,
-  draw, enter, enterPaid, expel, field, flying, gainWillCoin, inGraveyard, isChant, isJRuler,
-  isResonator, itself, jRulers, keywords, lasting, leaves, lifeForX, limit, limitCounters, may,
-  mine, pays, pierce, playFree, precision, prevent, quickcast, removeCounter, revolution, ruler,
-  rulerFromOutside, rulers, search, shuffle, solo, spell, surviveOnce, swiftness, target, toField,
-  toHand, totalCost, type Event, type Face, type Id, yours, yourTurn,
+  draw, enter, enterPaid, expel, field, flying, gainControlWhileHere, gainWillCoin, inGraveyard,
+  isChant, isJRuler, isResonator, itself, jRulers, keywords, lasting, leaves, lifeForX, limit,
+  limitCounters, may, mine, pays, pierce, playFree, precision, prevent, quickcast, removeCounter,
+  revolution, ruler, rulerFromOutside, rulers, search, shuffle, solo, spell, surviveOnce,
+  swiftness, target, toField, toHand, totalCost, type Event, type Face, type Id, yours, yourTurn,
 } from "../effects.ts";
 
 const bradOrKiLua = (f: Face) => f.name.includes("Brad") || f.name.includes("Ki Lua");
@@ -120,5 +120,10 @@ export const drawn = {
         "will coin": () => gainWillCoin(c, "R", "G"), "knowledge counters": two("knowledge"), "ice counters": two("ice"),
       });
     } }),
+  ),
+
+  "Valentina, Owner of the Theater": card(
+    enter({ run: (c) => gainControlWhileHere(c, field(c, (f, id) =>
+      isResonator(f) && c.g.thing(id)!.controller !== c.you)) }),
   ),
 };

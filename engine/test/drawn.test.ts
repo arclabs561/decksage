@@ -297,3 +297,35 @@ test("a ruler that is the last one is not expelled, and an expelled one stays ou
   u.do(u.g.do({ type: "destroy", id: u.find(BRAD) }));
   assert.throws(() => u.turns(1, "will coin"), /never came up/);
 });
+
+const VALENTINA = "Valentina, Owner of the Theater";
+
+test("Valentina takes the other player's resonators for as long as she stays", () => {
+  const t = new Table(CARDS, { hand: [VALENTINA], stones: 1 }, { field: ["Big", "Small", "Sphere"] });
+  t.turns(1, `play:${VALENTINA}`);
+  assert.deepEqual(t.names("field", 0).sort(), ["Big", "Small", VALENTINA]);
+  assert.deepEqual(t.names("field", 1), ["Sphere"]);
+  t.do(t.g.do({ type: "destroy", id: t.find(VALENTINA) }));
+  assert.deepEqual(t.names("field", 1).sort(), ["Big", "Small", "Sphere"]);
+});
+
+test("a later claim outlives Valentina, and hers ends under it", () => {
+  const start = () => new Table(CARDS, { hand: [VALENTINA], stones: 1 }, { field: ["Big"] })
+    .turns(1, `play:${VALENTINA}`);
+  const t = start();
+  t.do(t.g.do({ type: "control", id: t.find("Big"), player: 1 }));
+  t.do(t.g.do({ type: "destroy", id: t.find(VALENTINA) }));
+  assert.deepEqual(t.names("field", 1), ["Big"]);
+  const u = start();
+  u.do(u.g.do({ type: "control", id: u.find("Big"), player: 0 }));
+  u.do(u.g.do({ type: "destroy", id: u.find(VALENTINA) }));
+  assert.deepEqual(u.names("field", 0), ["Big"]);
+});
+
+test("Valentina takes nothing if she is gone before her effect resolves", () => {
+  const v = new Table(CARDS, { hand: [VALENTINA] }, { field: ["Big"] });
+  v.do(v.g.do({ type: "move", id: v.find(VALENTINA, "hand"), to: "field" }));
+  v.do(v.g.do({ type: "destroy", id: v.find(VALENTINA) }));
+  v.turns(1);
+  assert.deepEqual(v.names("field", 1), ["Big"]);
+});

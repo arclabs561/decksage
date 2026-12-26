@@ -67,6 +67,8 @@ export interface State {
   /** 1 for the J-ruler side. */
   readonly side?: 0 | 1;
   readonly astral?: boolean;
+  /** Who has controlled it and what for, once an effect has taken it: the last one counts. */
+  readonly claims?: readonly { readonly player: Player; readonly by: Id | null }[];
   /** The turn its controller got it. */
   readonly arrived?: number;
   /** Whether its [Awakening] cost was paid. */
@@ -150,7 +152,8 @@ export type Event =
   | { type: "counters"; id: Id; name: string; change: number }
   | { type: "rest"; id: Id }
   | { type: "recover"; id: Id }
-  | { type: "control"; id: Id; player: Player }
+  /** Lasts for good, or while the card `by` stays in the field. */
+  | { type: "control"; id: Id; player: Player; by?: Id }
   | { type: "lasting"; effect: Core.Lasting<Fow> }
   | { type: "expire"; until: string }
   | { type: "clean" }

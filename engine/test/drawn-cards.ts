@@ -1,13 +1,17 @@
 // Made-up facts for the ten cards drawn at random. Only names, types, races and
 // attributes are real, because the programs ask about them.
 
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Session } from "../core/core.ts";
 import { drawn } from "../fow/cards/drawn.ts";
 import {
   card, chant, destroy, firstStrike, flying, isResonator, pierce, precision, resonator as aResonator, target,
 } from "../fow/effects.ts";
-import type { Entry } from "../fow/rules.ts";
+import { newGame, observe, playGame } from "../fow/game.ts";
+import type { Entry, Library } from "../fow/rules.ts";
 import type { Facts } from "../fow/types.ts";
-import { chantCard, facts, resonator, vanilla } from "./table.ts";
+import { BASICS, chantCard, facts, randomGame, resonator, vanilla } from "./table.ts";
 
 const FACTS: Record<keyof typeof drawn, Facts> = {
   "Alvarez, the Demon Castle": facts(
@@ -22,6 +26,7 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
   "Yggdrasil, the World Tree": facts({ name: "Yggdrasil, the World Tree", types: ["Ruler"] }),
   "Dark Charlotte, Alternative": resonator("Dark Charlotte, Alternative", 300, 300),
   "Brad and Ki Lua": resonator("Brad and Ki Lua", 500, 500, { cost: "{G}{G}{1}" }),
+  "Valentina, Owner of the Theater": resonator("Valentina, Owner of the Theater", 700, 700),
 };
 
 export const CARDS: [string, Entry][] = [
@@ -55,3 +60,31 @@ export const CARDS: [string, Entry][] = [
   ["Brad Ruler", vanilla(facts({ name: "Brad, Ruler", types: ["Ruler"] }))],
   ["Ki Lua Ruler", vanilla(facts({ name: "Ki Lua, Ruler", types: ["Ruler"], races: ["Moonchild"] }))],
 ];
+
+const DECK = {
+  rulers: ["Yggdrasil, the World Tree", "Ki Lua Ruler"],
+  main: [
+    ...Object.keys(drawn).filter((name) => name !== "Yggdrasil, the World Tree").flatMap((n) => [n, n, n, n]),
+    "Small", "Small", "Big", "Big", "Fire Bolt", "Fire Bolt", "Sphere", "Teacher", "Excalibur Fallen", "Bat", "Tale",
+    "Avatar", "Blade",
+  ],
+  stones: Array(10).fill("Any Stone"),
+  outside: ["Brad Ruler"],
+};
+
+/** In files of their own, so that they run side by side. */
+export const randomGames = (from: number, to: number): void =>
+  void test(`random games ${from} to ${to - 1} with every drawn card end, and replay the same`, () => {
+    const library: Library = new Map([...BASICS, ...CARDS]);
+    const played = new Set<string>();
+    for (let seed = from; seed < to; seed++) {
+      const { match, g, session } = randomGame(library, DECK, seed);
+      for (const id of [...g.all("graveyard"), ...g.all("field"), ...g.all("removed")]) played.add(g.known(id).card);
+      if (seed % 6) continue;
+      const again = newGame(match);
+      const replay = new Session(playGame(again, match), session.answers);
+      assert.deepEqual(replay.result, session.result);
+      assert.deepEqual(observe(again, 0), observe(g, 0));
+    }
+    assert.deepEqual(DECK.main.filter((name) => drawn.hasOwnProperty(name) && !played.has(name)), []);
+  });
