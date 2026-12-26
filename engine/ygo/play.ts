@@ -103,9 +103,12 @@ function* window(g: Game, moment: Moment = "open", held: readonly Fired[] = []):
     }
     yield* respond(g);
     if (!g.all("chain").length) break;
+    if (moment !== "summon") yield* g.do({ type: "forget" });
     waiting.push(...(yield* resolveChain(g)));
   }
-  yield* g.do({ type: "forget" }, { type: "moment", name: "open" });
+  // What was paid for a summon can only be responded to once the summon is over.
+  if (moment !== "summon") yield* g.do({ type: "forget" });
+  yield* g.do({ type: "moment", name: "open" });
   return waiting;
 }
 
@@ -211,7 +214,6 @@ function* resolveChain(g: Game): Play<Fired[]> {
   for (let link = g.all("chain").at(-1); link !== undefined; link = g.all("chain").at(-1)) {
     const { state, controller: you } = g.thing(link)!;
     const item = state.item!;
-    yield* g.do({ type: "forget" });
     const done = !item.negated && (yield* resolve(g, item, you));
     if (item.card && (item.negated || !item.stays)) used.push(item.source);
     yield* g.do({ type: "fade", id: link });

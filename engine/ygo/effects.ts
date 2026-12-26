@@ -241,7 +241,7 @@ export const yourTurn = (s: Scope): boolean => s.g.table.active === s.you;
 /** Whether this card came to where it is on an earlier turn. */
 export const waited = (s: Scope): boolean => s.g.known(s.self).state.arrived! < s.g.table.turn;
 
-/** What has just happened and can still be responded to. */
+/** What has happened since players could last respond, for texts that begin with "If". */
 export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K>): boolean =>
   s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
 /** Who had a card, even if it has gone. */

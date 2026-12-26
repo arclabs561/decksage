@@ -26,6 +26,23 @@ test("Xyz Bento needs something of theirs to have just gone", () => {
   assert.throws(() => t.turns(1, "activate:Xyz Bento"), /never came up/);
 });
 
+test("Xyz Bento can follow a tribute, once the summon it paid for is over", () => {
+  const me = { monster: ["Some Xyz"], spell: [set("Xyz Bento"), set("Solemn Judgment")] };
+  const foe = { monster: ["Small", "Wall"], hand: ["Huge"] };
+  const t = table(me, foe).turns(2, "1 summon:Huge", "0 activate:Xyz Bento");
+  assert.equal(t.names("material", 1).length, 1);
+  const negated = table(me, foe).turns(2, "1 summon:Huge", "0 activate:Solemn Judgment", "0 activate:Xyz Bento");
+  assert.equal(negated.names("material", 1).length, 1);
+});
+
+test("Xyz Bento does not need the loss to be the last thing that happened", () => {
+  const me = { monster: ["Some Xyz"], spell: [set("Xyz Bento"), set("Mystical Space Typhoon")] };
+  const foe = { spell: [set("Call of the Haunted")], grave: ["Small"], hand: ["Swords of Revealing Light"] };
+  const t = table(me, foe).turns(2, "1 activate:Call of the Haunted", "1 activate:Swords of Revealing Light",
+    "0 activate:Mystical Space Typhoon", "Call of the Haunted", "0 activate:Xyz Bento");
+  assert.deepEqual(t.names("material", 1), ["Small"]);
+});
+
 test("Xyz Bento turns only a monster from the Extra Deck", () => {
   const t = table({ grave: ["Xyz Bento"] }, { monster: ["Small", ["Some Xyz", fromExtra]] })
     .turns(1, "activate:Xyz Bento");
