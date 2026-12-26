@@ -23,6 +23,14 @@ export const isPendulum = (f: Facts): boolean => f.scale !== undefined;
 export const inScale = ({ zone, state }: { zone: string; state: State }): boolean =>
   zone === "spell" && !!state.as?.includes("Pendulum");
 
+/** Whether what one card does has any effect on another, which some monsters prevent. */
+export function reaches(g: Game, source: Id, id: Id, face = g.face(id)): boolean {
+  const thing = g.known(id);
+  if (thing.zone !== "monster") return true;
+  const by = { kinds: g.known(source).state.as ?? printed(g, source).kinds };
+  return !face.abilities.some((a) => a.kind === "unaffected" && a.by({ g, self: id, you: thing.controller }, by));
+}
+
 /** Whether a card starts in the extra deck. */
 export const isExtra = (f: Facts): boolean =>
   ["Fusion", "Synchro", "Xyz", "Link"].some((kind) => f.kinds.includes(kind));
@@ -71,6 +79,9 @@ export function rulebook(library: Library): Rulebook {
     },
 
     impossible: (g, e) => {
+      const { cause } = g.table;
+      const used = e.type === "move" && (e.how === "material" || e.how === "rule");
+      if (cause && "id" in e && !used && g.thing(e.id) && !reaches(g, cause.id, e.id)) return true;
       switch (e.type) {
         case "move":
         case "doom":

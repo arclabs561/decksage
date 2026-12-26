@@ -244,6 +244,8 @@ export type Own =
   | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
   /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */
   | { readonly kind: "equip"; readonly to?: Target; readonly zones?: readonly string[] }
+  /** Nothing a card like this does changes it. It can still be chosen, equipped, or used as a cost. */
+  | { readonly kind: "unaffected"; by(s: Scope, source: { kinds: readonly string[] }): boolean }
   /** Can attack the other player past their monsters. */
   | { readonly kind: "direct" }
   /** Can attack each of the other player's monsters once. */

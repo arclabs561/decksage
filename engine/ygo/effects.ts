@@ -4,7 +4,7 @@
 
 import { FIELD, beside, isFree, isLink, places, pointsAt } from "./board.ts";
 import { card as option, makeable, pick, place, position, toSpells, yes } from "./play.ts";
-import { controlled, inScale, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
+import { controlled, inScale, isMonster, isSpell, isTrap, onField, printed, reaches } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
   Replace, Scope, Static, Target, Trigger, Zone,
@@ -72,7 +72,8 @@ export const sentToGrave = (effect: Effect, optional = false): Trigger =>
     { optional, zones: ["grave"] });
 
 export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid => ({
-  kind: "forbid", when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+  kind: "forbid",
+  when: (s, e) => e.type === type && when(s, e as EventOf<K>) && (!("id" in e) || reaches(s.g, s.self, e.id)),
 });
 
 /** Has something else happen in place of an event. */
@@ -96,7 +97,7 @@ export const change = (
   layer,
   affects: (s, id, face) => {
     const thing = s.g.thing(id)!;
-    return onField(thing.zone) && !thing.state.down && affects(s, face, id);
+    return onField(thing.zone) && !thing.state.down && reaches(s.g, s.self, id, face) && affects(s, face, id);
   },
   change: (s, face) => ({ ...face, ...to(s, face) }),
 });

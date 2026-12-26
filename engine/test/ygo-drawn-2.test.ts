@@ -455,3 +455,32 @@ test("Each of Gazelle's effects works once a turn, whichever copy uses it", () =
   assert.deepEqual(start().turns(1, `summon:${GAZELLE}`, use, use).names("monster", 0), [GAZELLE, GAZELLE]);
   assert.throws(() => start().turns(1, `summon:${GAZELLE}`, use, use, use), /never came up/);
 });
+
+const SHELL = "Cannonball Spear Shellfish";
+test("Spells do nothing to Spear Shellfish while Umi is face-up, whoever has it", () => {
+  const wiped = (mine: Card[], theirs: Card[] = []) => table({ monster: [SHELL, "Small"], hand: ["Wipe"], spell: mine }, { spell: theirs })
+    .turns(1, "activate:Wipe").names("monster", 0);
+  for (const umi of [[["Umi"]], [[], ["Umi"]]] as const) assert.deepEqual(wiped([...umi[0]], [...(umi[1] ?? [])]), [SHELL]);
+  for (const mine of [[], [set("Umi")]]) assert.deepEqual(wiped(mine), []);
+  const swords = (spell: string[]) => table({ monster: [SHELL], spell }, { spell: ["Swords of Revealing Light"] })
+    .turns(1, "battle", `${SHELL} -> player`);
+  assert.deepEqual(swords(["Umi"]).life, [8000, 6900]);
+  assert.throws(() => swords([]), /never came up/);
+});
+
+test("Spear Shellfish can be equipped, but the equipment only works once Umi is gone", () => {
+  const atk = (t: Table) => t.g.face(t.find(SHELL, "monster")).atk;
+  const start = (foe: Start = {}) => table({ monster: [SHELL], hand: ["Boost"], spell: ["Umi"] }, foe);
+  const kept = start().turns(1, "activate:Boost");
+  assert.deepEqual([kept.names("spell", 0).length, atk(kept)], [2, 1100]);
+  assert.equal(atk(start({ hand: ["Mystical Space Typhoon"] }).turns(2, "0 activate:Boost", "1 activate:Mystical Space Typhoon", "Umi")), 1600);
+  const steal = (spell: string[]) => table({ monster: [SHELL], spell }, { hand: ["Snatch Steal"] })
+    .turns(2, "1 activate:Snatch Steal").names("monster", 1);
+  assert.deepEqual([steal(["Umi"]), steal([])], [[], [SHELL]]);
+});
+
+test("Traps and tributes still work on Spear Shellfish", () => {
+  const start = { monster: [SHELL], spell: ["Umi"] };
+  assert.deepEqual(table(start, { spell: [set("Pointed Blow")] }).turns(1, "1 activate:Pointed Blow").names("monster", 0), []);
+  assert.deepEqual(table({ ...start, hand: ["Jinzo"] }).turns(1, "summon:Jinzo").names("monster", 0), ["Jinzo"]);
+});

@@ -31,4 +31,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Subsurface Stage Divers": "6f84eb9ae8178c95",
   "Vaylantz Buster Baron": "75576cc4d42921d1",
   "Salamangreat Gazelle": "613eb52fe61050d7",
+  "Cannonball Spear Shellfish": "f13786a9e8938c09",
 };

@@ -256,4 +256,10 @@ export const drawn2 = {
       },
     }),
   ],
+
+  "Cannonball Spear Shellfish": [{
+    kind: "unaffected",
+    by: (s, { kinds }) => kinds.includes("Spell") &&
+      s.g.all("spell").some((id) => !s.g.thing(id)!.state.down && printed(s.g, id).name === "Umi"),
+  }],
 } satisfies Record<string, Program>;
