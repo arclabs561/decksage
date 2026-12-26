@@ -88,6 +88,7 @@ export interface Start {
   readonly hand?: readonly string[];
   readonly grave?: readonly string[];
   readonly deck?: readonly string[];
+  readonly extra?: readonly string[];
   readonly life?: number;
 }
 
@@ -106,7 +107,7 @@ export class Table {
       return { name, zone, state: zone === "monster" || zone === "spell" ? (full as State) : {} };
     })));
     const decks = starts.map((s, p) => ({
-      main: [...(s.deck ?? Array(10).fill("Small")), ...placed[p]!.map((c) => c.name)], extra: [],
+      main: [...(s.deck ?? Array(10).fill("Small")), ...placed[p]!.map((c) => c.name)], extra: s.extra ?? [],
     })) as [never, never];
     this.g = newGame({ library: new Map([...LIBRARY, ...cards]), decks, seed: 1, arranged: { first: 0 } });
     const g = this.g;

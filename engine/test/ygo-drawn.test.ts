@@ -1,43 +1,13 @@
-// The ten cards drawn at random. Cards they need but that nobody has programmed
-// are stood in for by made-up ones.
+// What each of the ten cards drawn at random does.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drawn } from "../ygo/cards/drawn.ts";
-import { change, discardThis, monster as anyMonster, once } from "../ygo/effects.ts";
-import type { Entry } from "../ygo/rules.ts";
-import type { Facts, State } from "../ygo/types.ts";
+import { discardThis } from "../ygo/effects.ts";
+import type { State } from "../ygo/types.ts";
+import { CARDS } from "./ygo-drawn-cards.ts";
 import type { Start } from "./ygo-table.ts";
-import { LIBRARY, Table, monster, randomGame, set, spell, trap } from "./ygo-table.ts";
+import { Table, monster, set } from "./ygo-table.ts";
 
-const FACTS: readonly Facts[] = [
-  spell("Restoration of the Monarchs", "Equip"),
-  spell("Reverse Breaker", "Equip"),
-  trap("Xyz Bento"),
-  spell("Myutant Blast", "Equip"),
-  monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
-];
-const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
-const CARDS = new Map<string, Entry>([
-  ...FACTS.map((f): [string, Entry] =>
-    [f.name, { facts: f, program: drawn[f.name as keyof typeof drawn] }]),
-  ["Damage Step Pointer", {
-    facts: trap("Damage Step Pointer"),
-    program: once({ during: ["damage"], targets: [anyMonster()], *run() {} }),
-  }],
-  plain(monster("Some Utopia", 4, 2500, 2000)),
-  plain(monster("Some Monarch", 6, 2400, 1000)),
-  plain(monster("Almost Monarch", 6, 2400, 1100)),
-  ["Loud Monarch", {
-    facts: monster("Loud Monarch", 8, 2800, 1000, "Effect"),
-    program: [change("adjust", (_, f) => f.name === "Small", () => ({ atk: 1 }))],
-  }],
-  plain(monster("Some Xyz", 4, 2000, 1500, "Xyz")),
-  plain(monster("Myutant Dark", 8, 2000, 2000)),
-  plain(monster("Myutant Dark Too", 8, 2100, 2000)),
-  plain({ ...monster("Myutant Light", 8, 2200, 2000), attribute: "LIGHT" }),
-  plain(monster("Myutant Small", 4, 500, 500)),
-]);
 const table = (me: Start, foe: Start = {}): Table => new Table(me, foe, CARDS);
 const stateOf = (t: Table, name: string): State => t.g.thing(t.find(name, "monster"))!.state;
 const fromExtra: State = { came: { how: "special", from: "extra" } };
@@ -170,11 +140,4 @@ test("Restoration of the Monarchs can be activated once a turn", () => {
   const twice = Array(2).fill("Restoration of the Monarchs") as string[];
   const t = table({ grave: ["Some Monarch", "Some Monarch"], hand: twice });
   assert.throws(() => t.turns(1, ...twice.map((n) => `activate:${n}`)), /never came up/);
-});
-
-test("random duels with the drawn cards end", () => {
-  const library = new Map([...LIBRARY, ...CARDS]);
-  const all = [...library.keys()];
-  const deck = { main: Array.from({ length: 60 }, (_, i) => all[i % all.length]!), extra: [] };
-  for (let seed = 1; seed <= 60; seed++) assert.ok(randomGame(library, deck, seed).session.result);
 });

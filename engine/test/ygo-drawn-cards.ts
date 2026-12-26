@@ -1,0 +1,47 @@
+// The ten cards drawn at random. Cards they need but that nobody has programmed
+// are stood in for by made-up ones.
+
+import { drawn } from "../ygo/cards/drawn.ts";
+import { change, discardThis, monster as anyMonster, once } from "../ygo/effects.ts";
+import type { Entry } from "../ygo/rules.ts";
+import type { Facts, Setup } from "../ygo/types.ts";
+import { LIBRARY, monster, spell, trap } from "./ygo-table.ts";
+
+const FACTS: readonly Facts[] = [
+  spell("Restoration of the Monarchs", "Equip"),
+  spell("Reverse Breaker", "Equip"),
+  trap("Xyz Bento"),
+  spell("Myutant Blast", "Equip"),
+  monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
+];
+const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
+export const CARDS = new Map<string, Entry>([
+  ...FACTS.map((f): [string, Entry] =>
+    [f.name, { facts: f, program: drawn[f.name as keyof typeof drawn] }]),
+  ["Damage Step Pointer", {
+    facts: trap("Damage Step Pointer"),
+    program: once({ during: ["damage"], targets: [anyMonster()], *run() {} }),
+  }],
+  plain(monster("Some Utopia", 4, 2500, 2000)),
+  plain(monster("Some Monarch", 6, 2400, 1000)),
+  plain(monster("Almost Monarch", 6, 2400, 1100)),
+  ["Loud Monarch", {
+    facts: monster("Loud Monarch", 8, 2800, 1000, "Effect"),
+    program: [change("adjust", (_, f) => f.name === "Small", () => ({ atk: 1 }))],
+  }],
+  plain(monster("Some Xyz", 4, 2000, 1500, "Xyz")),
+  plain(monster("Myutant Dark", 8, 2000, 2000)),
+  plain(monster("Myutant Dark Too", 8, 2100, 2000)),
+  plain({ ...monster("Myutant Light", 8, 2200, 2000), attribute: "LIGHT" }),
+  plain(monster("Myutant Small", 4, 500, 500)),
+]);
+
+export const ALL = new Map([...LIBRARY, ...CARDS]);
+const goesToExtra = ({ facts: { kinds } }: Entry): boolean =>
+  ["Fusion", "Synchro", "Xyz"].some((k) => kinds.includes(k));
+const names = (extra: boolean): string[] =>
+  [...ALL].filter(([, entry]) => goesToExtra(entry) === extra).map(([name]) => name);
+const main = names(false);
+export const ALL_DECK: Setup = {
+  main: Array.from({ length: 60 }, (_, i) => main[i % main.length]!), extra: names(true),
+};
