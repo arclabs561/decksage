@@ -2,11 +2,12 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, changePosition, choose, destroy, destroyedIfTargeted,
-  discardAtRandom, equipOnly, faceUp, forbid, grave, isMonster, justNow, linked,
-  monster, named, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
-  spellOrTrap, summon,
-  target, whose, yours,
+  attach, banish, banishThis, canSummon, changePosition, choose, destroy, destroyedIfTargeted,
+  discardAtRandom, equipOnly, faceUp, forbid, grants, grave, inGrave, isMonster,
+  justNow, link, linked,
+  monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  spellOrTrap, stays, summon,
+  target, then, until, whose, yours,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
 
@@ -92,5 +93,24 @@ export const drawn = {
       silences: (s, answer) => answer.card && answer.player !== s.you,
       run: (c) => destroy(c, target(c)),
     }),
+  ),
+
+  "Restoration of the Monarchs": stays(
+    {
+      once: "name",
+      targets: [inGrave((s, f, id) =>
+        yours(s, id) && (f.atk === 2400 || f.atk === 2800) && f.def === 1000 && canSummon(s, id))],
+      run: function* (c) {
+        for (const id of target(c)) {
+          const now = yield* summon(c, id, "defence");
+          if (now === undefined) continue;
+          yield* until(c, "game", negates((_, __, it) => it === now));
+          yield* link(c, now);
+        }
+      },
+    },
+    { kind: "equip" },
+    grants((s, _, id) => id === linked(s), { kind: "tribute", worth: 2 }),
+    then("move", (s, e) => e.id === s.self, (c) => destroy(c, [linked(c) ?? -1])),
   ),
 } satisfies Record<string, Program>;

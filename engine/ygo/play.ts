@@ -365,6 +365,10 @@ function* main(g: Game): Play<"battle" | "end"> {
   }
 }
 
+/** How many tributes this monster can count as. */
+const worth = (g: Game, id: Id): number =>
+  Math.max(1, ...g.face(id).abilities.map((a) => (a.kind === "tribute" ? a.worth : 1)));
+
 const tributes = (level: number): number => (level < 5 ? 0 : level < 7 ? 1 : 2);
 
 function available(g: Game, me: Player): Action[] {
@@ -378,7 +382,7 @@ function available(g: Game, me: Player): Action[] {
     const face = g.face(id);
     if (isMonster(face) && face.level !== null && !spent.includes("summon")) {
       const need = tributes(face.level);
-      if (mine.length < need || mine.length - need >= ROOM) continue;
+      if (need ? mine.reduce((n, m) => n + worth(g, m), 0) < need : mine.length >= ROOM) continue;
       for (const how of ["normal", "set"] as const) {
         if (!g.allows({ type: "attempt", id, how, player: me })) continue;
         add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
@@ -407,7 +411,11 @@ function available(g: Game, me: Player): Action[] {
 function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: number): Play<Fired[]> {
   yield* g.do({ type: "spend", what: "summon" });
   if (need) {
-    const paid = yield* choose(g, me, "tribute", controlled(g, me, "monster"), need);
+    const paid: Id[] = [];
+    for (let left = need; left > 0; left -= worth(g, paid.at(-1)!)) {
+      const rest = controlled(g, me, "monster").filter((m) => !paid.includes(m));
+      paid.push(...(yield* choose(g, me, "tribute", rest)));
+    }
     yield* g.do(...paid.map((t) => ({ type: "move", id: t, to: "grave", how: "tribute" }) as const));
   }
   const pos = how === "set" ? "defence" : "attack";

@@ -204,7 +204,9 @@ export type Own =
   /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */
   | { readonly kind: "equip"; readonly to?: Target }
   /** Can attack the other player past their monsters. */
-  | { readonly kind: "direct" };
+  | { readonly kind: "direct" }
+  /** Can count as this many monsters when it is tributed for a summon. */
+  | { readonly kind: "tribute"; readonly worth: number };
 
 export type Ygo = {
   event: Event;

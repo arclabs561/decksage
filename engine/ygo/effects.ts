@@ -67,7 +67,7 @@ export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid 
 });
 
 /** Changes what cards on the field are for as long as this one is there. */
-const change = (
+export const change = (
   layer: string,
   affects: (s: Scope, face: Face, id: Id) => boolean,
   to: (s: Scope, face: Face) => Partial<Face>,
@@ -91,6 +91,10 @@ export const negates = (affects: (s: Scope, face: Face, id: Id) => boolean): Sta
     abilities: face.abilities.filter((a) =>
       a.kind === "trigger" ? !a.quiet : USED.includes(a.kind)),
   }));
+
+/** Gives these cards another ability. */
+export const grants = (affects: (s: Scope, face: Face, id: Id) => boolean, ability: Ability): Static =>
+  change("adjust", affects, (_, face) => ({ abilities: [...face.abilities, ability] }));
 
 export const linked = (s: Scope): Id | undefined => s.g.known(s.self).state.linked;
 
@@ -163,6 +167,9 @@ export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K
   s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
 /** Who had a card, even if it has gone. */
 export const whose = (s: Scope, id: Id): Player => s.g.known(id).controller;
+/** Whether a card can be Special Summoned, and there is room for it. */
+export const canSummon = (s: Scope, id: Id): boolean =>
+  s.g.allows({ type: "summon", id, how: "special", as: s.you, pos: "attack" });
 export const room = (s: Scope): boolean => field(s, s.you).length < ROOM;
 
 /** The chain link this card answers, if it is a spell or trap being activated. */
@@ -257,7 +264,7 @@ export function* search(s: Scope, test: (face: Face) => boolean): Play<Id | unde
 }
 
 /** Adds an ability that lasts for a while, whatever happens to this card. */
-export function* until(s: Scope, end: "turn" | "battle", ability: Static | Forbid | Trigger): Play {
+export function* until(s: Scope, end: "turn" | "battle" | "game", ability: Static | Forbid | Trigger): Play {
   yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: end } });
 }
 

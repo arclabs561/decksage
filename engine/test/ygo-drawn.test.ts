@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawn } from "../ygo/cards/drawn.ts";
-import { discardThis, monster as anyMonster, once } from "../ygo/effects.ts";
+import { change, discardThis, monster as anyMonster, once } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import type { Facts, State } from "../ygo/types.ts";
 import type { Start } from "./ygo-table.ts";
 import { LIBRARY, Table, monster, randomGame, set, spell, trap } from "./ygo-table.ts";
 
 const FACTS: readonly Facts[] = [
+  spell("Restoration of the Monarchs", "Equip"),
   spell("Reverse Breaker", "Equip"),
   trap("Xyz Bento"),
   spell("Myutant Blast", "Equip"),
@@ -25,6 +26,12 @@ const CARDS = new Map<string, Entry>([
     program: once({ during: ["damage"], targets: [anyMonster()], *run() {} }),
   }],
   plain(monster("Some Utopia", 4, 2500, 2000)),
+  plain(monster("Some Monarch", 6, 2400, 1000)),
+  plain(monster("Almost Monarch", 6, 2400, 1100)),
+  ["Loud Monarch", {
+    facts: monster("Loud Monarch", 8, 2800, 1000, "Effect"),
+    program: [change("adjust", (_, f) => f.name === "Small", () => ({ atk: 1 }))],
+  }],
   plain(monster("Some Xyz", 4, 2000, 1500, "Xyz")),
   plain(monster("Myutant Dark", 8, 2000, 2000)),
   plain(monster("Myutant Dark Too", 8, 2100, 2000)),
@@ -132,6 +139,37 @@ test("Reverse Breaker leaves monsters free to answer", () => {
     [...CARDS, ["Hand Helper", { facts: monster("Hand Helper", 1, 0, 0, "Effect"), program }]])
     .turns(1, "activate:Reverse Breaker", "battle", "Some Utopia -> player", "1 activate:Hand Helper");
   assert.deepEqual(t.names("spell", 1), []);
+});
+
+test("Restoration of the Monarchs brings back a monster with no effects", () => {
+  const t = table({ grave: ["Loud Monarch"], monster: ["Small"], hand: ["Restoration of the Monarchs"] })
+    .turns(1, "activate:Restoration of the Monarchs");
+  const { pos } = stateOf(t, "Loud Monarch");
+  assert.deepEqual([pos, t.g.face(t.find("Small", "monster")).atk], ["defence", 1000]);
+  const none = table({ grave: ["Almost Monarch"], hand: ["Restoration of the Monarchs"] });
+  assert.throws(() => none.turns(1, "activate:Restoration of the Monarchs"), /never came up/);
+});
+
+test("Restoration of the Monarchs takes its monster with it", () => {
+  const t = table({ grave: ["Some Monarch"], hand: ["Restoration of the Monarchs"] },
+    { hand: ["Mystical Space Typhoon"] })
+    .turns(1, "activate:Restoration of the Monarchs").turns(1, "1 activate:Mystical Space Typhoon");
+  assert.deepEqual([t.names("monster", 0), t.names("grave", 0).toSorted()],
+    [[], ["Restoration of the Monarchs", "Some Monarch"]]);
+});
+
+test("a monster under Restoration of the Monarchs pays both tributes alone", () => {
+  const t = table({ grave: ["Some Monarch"], hand: ["Restoration of the Monarchs", "Huge"] })
+    .turns(1, "activate:Restoration of the Monarchs", "summon:Huge");
+  assert.deepEqual([t.names("monster", 0), t.names("spell", 0)], [["Huge"], []]);
+  assert.throws(() => table({ monster: ["Some Monarch"], hand: ["Huge"] })
+    .turns(1, "summon:Huge"), /never came up/);
+});
+
+test("Restoration of the Monarchs can be activated once a turn", () => {
+  const twice = Array(2).fill("Restoration of the Monarchs") as string[];
+  const t = table({ grave: ["Some Monarch", "Some Monarch"], hand: twice });
+  assert.throws(() => t.turns(1, ...twice.map((n) => `activate:${n}`)), /never came up/);
 });
 
 test("random duels with the drawn cards end", () => {
