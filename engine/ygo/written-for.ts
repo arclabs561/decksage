@@ -1,0 +1,25 @@
+// Fingerprints of the card text each program was written for. When the text changes,
+// read it again, correct the program, and only then replace the fingerprint.
+
+export const writtenFor: Readonly<Record<string, string>> = {
+  "Jinzo": "a5c52d19b8ccc1eb",
+  "Skill Drain": "b0efb3c662b2517f",
+  "Man-Eater Bug": "08a85fddb524f0fc",
+  "Sangan": "f6cfaf377ed04de4",
+  "Solemn Judgment": "809882818f5b857a",
+  "Call of the Haunted": "6ef409a21314e116",
+  "Snatch Steal": "2f7ac61e5c9f35f7",
+  "Swords of Revealing Light": "2e60b3db2fc7fadd",
+  "Kuriboh": "296a15263f03b78a",
+  "Mystical Space Typhoon": "24b91d05555d521c",
+  "Xyz Bento": "a8bf099aecfaf7b3",
+  "Myutant Blast": "f5e702cfbe8858a6",
+  "Reaper on the Nightmare": "29fdec9bd5183e72",
+  "Reverse Breaker": "1495abe7e4dae74d",
+  "Restoration of the Monarchs": "9ea3f49143226367",
+  "Chaos Archfiend": "a7de540938fb2ade",
+  "Raidraptor - Necro Vulture": "eef61aba2715a6a1",
+  "Synchro Transmission": "dc5dfaa09e378596",
+  "Phantasm Spiral Assault": "73fcaf42da08d239",
+  "Brotherhood of the Fire Fist - Ram": "73dfb7d14d5267be",
+};
