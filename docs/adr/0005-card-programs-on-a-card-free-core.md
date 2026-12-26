@@ -74,8 +74,40 @@ become rarer.
 - One drawn card, a Fusion Monster, is still refused in real decks because the
   rulebook has no Fusion Summons.
 
-Not built: Fusion, Pendulum and Link Summons, the field zone, the extra monster
-zones, and "missing the timing" inside an effect.
+### Second round
+
+Ten more random Yu-Gi-Oh! cards, then ten random Force of Will cards, on the same
+frozen core.
+
+| | Yu-Gi-Oh! | Force of Will |
+| --- | --- | --- |
+| Cards that changed `engine/core` | 0 of 10 | 0 of 10 |
+| Cards that changed the rulebook | 8 of 10 | 8 of 10 |
+| Most lines one card added to the rulebook | 151 | 77 |
+
+- The core half of the design held for 30 random cards in two games. The rulebook
+  half did not improve: eight of ten changed it in every round, so these rounds
+  do not show it becoming rarer.
+- Yu-Gi-Oh! was compared with ygopro-core again: 265 of 266 situations end the
+  same. The one that differs is a stolen Dharc destroyed by the thief's effect.
+  ygopro lets the owner use its last effect; the printed text seems not to. No
+  official ruling was checked. The comparison also found that a main phase ended
+  too early when somebody responded, fixed in `c77a0e6`.
+- `0ce6e66` says ygopro does not allow Sari in the damage step. That was wrong
+  and is fixed in `72036a6`.
+- 716 of 14,522 Yu-Gi-Oh! cards can now be played, most of them because they have
+  no effect text.
+- Force of Will was checked against its rulebook only. Nothing else was
+  compared with it, so its mistakes are less likely to have been caught.
+
+Not built for Yu-Gi-Oh!: Fusion and Pendulum Summons, and "missing the timing"
+inside an effect.
+
+Not built for Force of Will: showing the other player what a search found, and
+ordering cards, so Revolution text never switches on. Will is paid automatically.
+Two readings are unconfirmed: how many counters a token copy of Tindalos has, and
+what doubling ATK and DEF means. The programs are not tied to the database yet, so
+no text fingerprint protects them.
 
 ## Consequences
 
