@@ -326,3 +326,33 @@ test("Pareidolia returns an Evil Eye monster when an effect destroys it, but not
   }
   assert.throws(() => table({ spell: [PAREIDOLIA], grave: [EYE], hand: ["Umi"] }).turns(1, "activate:Umi", use), /never came up/);
 });
+
+const DIVERS = "Subsurface Stage Divers";
+test("Stage Divers needs exactly three face-up monsters of one name, and three to add", () => {
+  const play = (monster: Start["monster"], deck: string[]) =>
+    table({ monster: monster!, spell: [set(DIVERS)], deck: [...deck, "Huge"] }).turns(1, `activate:${DIVERS}`);
+  const three = Array(3).fill("Kuriboh");
+  const t = play(["Small", "Small", "Small"], [...three, "Small", "Small"]);
+  assert.deepEqual([t.names("hand", 0), t.names("deck", 0).length], [["Huge", ...three], 2]);
+  for (const others of [["Small", "Small"], ["Small", "Small", "Middle"], ["Small", "Small", "Small", "Small"],
+    ["Small", "Small", set("Small")]]) assert.throws(() => play(others, three), /never came up/);
+  assert.throws(() => play(["Small", "Small", "Small"], three.slice(1)), /never came up/);
+});
+
+test("What Stage Divers adds cannot be summoned, set or used by you until the turn ends", () => {
+  const start = (added: string, extra: object = {}) => table(
+    { monster: ["Small", "Small", "Small"], spell: [set(DIVERS)], deck: [...Array(3).fill(added), "Huge", "Huge", "Huge"], ...extra },
+    { monster: ["Middle"], hand: [added], deck: Array(5).fill("Huge") });
+  const use = `activate:${DIVERS}`;
+  for (const how of ["summon", "set"]) {
+    assert.throws(() => start("Kuriboh").turns(1, use, `${how}:Kuriboh`), /never came up/);
+    assert.ok(start("Kuriboh").turns(3, `0 ${use}`, "1 end", `0 ${how}:Kuriboh`));
+    assert.ok(start("Kuriboh").turns(2, `0 ${use}`, `1 ${how}:Kuriboh`));
+    assert.ok(start("Kuriboh", { hand: ["Middle"] }).turns(1, use, `${how}:Middle`));
+  }
+  assert.throws(() => start("Kuriboh", { hand: ["Come Back"], grave: ["Kuriboh"] })
+    .turns(1, use, "activate:Come Back"), /never came up/);
+  const hit = "Middle -> Small";
+  assert.throws(() => start("Kuriboh").turns(2, "1 battle", `0 ${use}`, hit, "0 activate:Kuriboh"), /never came up/);
+  assert.ok(start("Sangan", { hand: ["Kuriboh"] }).turns(2, "1 battle", `0 ${use}`, hit, "0 activate:Kuriboh"));
+});

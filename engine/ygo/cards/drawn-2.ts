@@ -2,8 +2,8 @@
 
 import {
   beforeDamage, byEffect, called, canSummon, change, choose, defending, equipThis, faceUp, field,
-  forbid, grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, on, onceKey,
-  other, outsideDamage, pointedPlaces, printed, search, specialSummoned, spellRoom, stays, summon,
+  forbid, grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, on, once, onceKey,
+  other, outsideDamage, pointedPlaces, printed, search, shuffleDeck, specialSummoned, spellRoom, stays, summon,
   summoned, target, theirDoing, toHand, until, wasField, whileEquipped, whose, yours,
 } from "../effects.ts";
 import type { Face, Id, Program, Scope } from "../effects.ts";
@@ -30,9 +30,17 @@ const isWeakDark = (f: Face): boolean => isMonster(f) && isDark(f) && f.def !== 
 const knights = (s: Scope): Id[] => [...s.g.zone("hand", s.you), ...grave(s, s.you)]
   .filter((id) => isEarthWarrior(s.g.face(id)) && s.g.face(id).level === 7 && canSummon(s, id));
 
+const isToken = (f: Face): boolean => f.kinds.includes("Token");
 const isEvilEye = (f: Face): boolean => isMonster(f) && named(f, "Evil Eye");
 const hasSelene = (s: Scope): boolean =>
   field(s, s.you, "spell").some((id) => faceUp(s, id) && s.g.face(id).name === "Evil Eye of Selene");
+
+/** One of each monster your deck has three of. */
+const threes = (s: Scope): Id[] => {
+  const all = s.g.zone("deck", s.you).filter((id) => isMonster(s.g.face(id)));
+  const same = (id: Id) => all.filter((other) => s.g.face(other).name === s.g.face(id).name);
+  return all.filter((id) => same(id).length > 2 && same(id)[0] === id);
+};
 
 export const drawn2 = {
   "The Man with the Mark": [
@@ -165,4 +173,26 @@ export const drawn2 = {
       run: (c) => toHand(c, target(c)),
     }, { optional: true, zones: ["grave", "banished"] }),
   ),
+
+  "Subsurface Stage Divers": once({
+    once: "name",
+    if: (s) => {
+      const mine = field(s, s.you);
+      const names = new Set(mine.map((id) => s.g.face(id).name));
+      return mine.length === 3 && names.size === 1 && mine.every((id) => faceUp(s, id) && !isToken(s.g.face(id))) &&
+        threes(s).length > 0;
+    },
+    *run(c) {
+      const [one] = yield* choose(c, "add to hand", threes(c));
+      if (one === undefined) return;
+      const { name } = c.g.face(one);
+      const same = (s: Scope, id: Id) => s.g.face(id).name === name;
+      yield* toHand(c, c.g.zone("deck", c.you).filter((id) => same(c, id)).slice(0, 3));
+      yield* shuffleDeck(c);
+      yield* until(c, "turn", forbid("attempt", (s, e) => e.player === s.you && e.how !== "flip" && same(s, e.id)));
+      yield* until(c, "turn", forbid("summon", (s, e) => e.as === s.you && same(s, e.id)));
+      yield* until(c, "turn", forbid("activate", (s, e) =>
+        e.player === s.you && isMonster(s.g.face(e.id)) && same(s, e.id)));
+    },
+  }),
 } satisfies Record<string, Program>;

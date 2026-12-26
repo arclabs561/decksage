@@ -26,6 +26,7 @@ const FACTS: readonly Facts[] = [
   knight(monster("Puppet Queen", 6, 1700, 1600, "Effect")),
   linked("Dharc the Dark Charmer, Gloomy", 1600, "Bottom-Left", "Bottom-Right"),
   spell("Evil Eye Domain - Pareidolia", "Field"),
+  trap("Subsurface Stage Divers"),
 ];
 const plain = (f: Facts): [string, Entry] => [f.name, { facts: f, program: [] }];
 const lasting = (f: Facts): [string, Entry] => [f.name, { facts: f, program: stays({}) }];
