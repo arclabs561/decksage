@@ -3,9 +3,9 @@
 
 import {
   attach, banish, banishThis, canSummon, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
-  discardAtRandom, equipOnly, faceUp, forbid, grants, grave, inGrave, instead,
-  isMonster, isSpell, justNow, link, linked, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
-  spellOrTrap, stays, summon, synchro, target, theirDoing, then, toHand, tribute, until, whose, yours,
+  couldMake, discardAtRandom, draw, equipOnly, faceUp, forbid, grants, grave, inGrave, instead,
+  isMonster, isSpell, justNow, link, linked, mainPhase, monster, named, negates, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned,
+  spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, yours, yourTurn,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
 
@@ -165,4 +165,22 @@ export const drawn = {
       },
     },
   ],
+
+  "Synchro Transmission": once(
+    { once: "name", if: (s) => mainPhase(s) && couldMake(s, "synchro"), *run() {}, afterwards: "synchro" },
+    {
+      kind: "use",
+      zones: ["grave"],
+      effect: {
+        once: "name",
+        speed: 2,
+        if: (s) => mainPhase(s) && yourTurn(s) && waited(s),
+        cost: banishThis,
+        targets: [inGrave((s, f, id) => yours(s, id) && f.kinds.includes("Synchro"))],
+        run: function* (c) {
+          if (yield* toExtra(c, target(c))) yield* draw(c);
+        },
+      },
+    },
+  ),
 } satisfies Record<string, Program>;

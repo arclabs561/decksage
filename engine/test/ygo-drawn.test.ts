@@ -219,3 +219,36 @@ test("Raidraptor - Necro Vulture pays with itself, and then only Rank-Up-Magic c
   assert.ok(ranked.names("monster", 0).includes("Some Rank Four"));
   table(start).turns(3, use, "1 end", "0 xyz:Some Rank Four");
 });
+
+const TRANSMIT = "0 activate:Synchro Transmission";
+const transmitter: Start = {
+  monster: ["Light Tuner", "Small"], extra: ["Chaos Archfiend"], spell: [set("Synchro Transmission")],
+};
+
+test("Synchro Transmission summons on the other player's turn, once it is in the graveyard", () => {
+  const t = table(transmitter).turns(2, "end", "1 summon", TRANSMIT, "attack");
+  assert.deepEqual([t.names("monster", 0), t.names("grave", 0).toSorted()],
+    [["Chaos Archfiend"], ["Light Tuner", "Small", "Synchro Transmission"]]);
+  const negated = table(transmitter, { spell: [set("Solemn Judgment")] })
+    .turns(1, TRANSMIT, "1 pass", "attack", "1 activate:Solemn Judgment");
+  assert.ok(negated.names("grave", 0).includes("Chaos Archfiend"));
+});
+
+test("in the middle of a chain, Synchro Transmission's summon cannot be negated", () => {
+  const start = { ...transmitter, hand: ["Mystical Space Typhoon"] };
+  const foe = { spell: [set("Xyz Bento"), set("Solemn Judgment")] };
+  const play = ["summon:Small", "activate:Mystical Space Typhoon", "face-down card", "1 pass", TRANSMIT, "1 pass", "attack"];
+  assert.ok(table(start, foe).turns(1, ...play).names("monster", 0).includes("Chaos Archfiend"));
+  assert.throws(() => table(start, foe).turns(1, ...play, "1 activate:Solemn Judgment"), /never came up/);
+});
+
+test("Synchro Transmission gives a Synchro back for a card, but not on the turn it was used", () => {
+  const t = table({ grave: ["Synchro Transmission", "Some Chaos Synchro"] }).turns(1, TRANSMIT);
+  assert.deepEqual([t.g.zone("extra", 0).length, t.names("banished", 0), t.names("hand", 0).length],
+    [1, ["Synchro Transmission"], 2]);
+  const used = table({ ...transmitter, grave: ["Some Chaos Synchro"] });
+  assert.throws(() => used.turns(1, TRANSMIT, "attack", TRANSMIT), /never came up/);
+  const both = table({ ...transmitter, grave: ["Some Chaos Synchro", "Synchro Transmission"] })
+    .turns(1, TRANSMIT, TRANSMIT);
+  assert.equal(both.g.table.spent.length, 2);
+});

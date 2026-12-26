@@ -129,9 +129,8 @@ export function rulebook(library: Library): Rulebook {
           const controller = e.as ?? g.thing(e.id)!.owner;
           const made = e.summon === "synchro" || e.summon === "xyz";
           const state: State = {
-            ...(onField(e.to)
-              ? { arrived: g.table.turn, home: controller, came: { how: e.summon, from } }
-              : {}),
+            arrived: g.table.turn,
+            ...(onField(e.to) ? { home: controller, came: { how: e.summon, from } } : {}),
             ...(made || (proper && (onField(e.to) || e.to === "grave" || e.to === "banished"))
               ? { proper: true } : {}),
             ...e.state,

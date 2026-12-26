@@ -45,7 +45,7 @@ export interface State {
   readonly pos?: Position;
   /** Whether a spell or trap has resolved, so that its lasting text applies. */
   readonly live?: boolean;
-  /** The turn it came, or was set, or was turned face-up as a spell or trap. */
+  /** The turn it came to where it is, or was turned face-up as a spell or trap. */
   readonly arrived?: number;
   /** The turn its position last changed. */
   readonly turned?: number;
@@ -204,6 +204,8 @@ export interface Effect {
   /** Once a turn for this card, or for every card with its name. */
   readonly once?: "card" | "name";
   readonly run: (c: Act) => Play;
+  /** A summon its player makes straight after this has resolved. */
+  readonly afterwards?: Made;
 }
 
 export type Own =

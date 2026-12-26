@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { card as option, position, yes } from "./play.ts";
+import { card as option, makeable, position, yes } from "./play.ts";
 import { controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
@@ -151,6 +151,10 @@ export const synchro = (tuner: Test = () => true, others: Test = () => true): Ab
       set.reduce((sum, id) => sum + levelOf(s, id)!, 0) === level;
   });
 
+/** Whether you could summon this way now. */
+export const couldMake = (s: Scope, how: Made): boolean =>
+  makeable(s.g, s.you).some((way) => way.how === how);
+
 /** So many monsters whose level is this monster's rank. */
 export const xyz = (count: number): Ability =>
   made("xyz", (s, set, rank) => set.length === count && set.every((id) => levelOf(s, id) === rank));
@@ -220,6 +224,11 @@ export const field = (s: Scope, player: Player, zone: "monster" | "spell" = "mon
   controlled(s.g, player, zone);
 export const grave = (s: Scope, player: Player): readonly Id[] => s.g.zone("grave", player);
 
+export const mainPhase = (s: Scope): boolean => s.g.table.phase.startsWith("main");
+export const yourTurn = (s: Scope): boolean => s.g.table.active === s.you;
+/** Whether this card came to where it is on an earlier turn. */
+export const waited = (s: Scope): boolean => s.g.known(s.self).state.arrived! < s.g.table.turn;
+
 /** What has just happened and can still be responded to. */
 export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K>): boolean =>
   s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
@@ -256,6 +265,15 @@ export function* sendToGrave(s: Scope, ids: readonly Id[]): Play<boolean> {
 
 export function* toHand(s: Scope, ids: readonly Id[]): Play {
   yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "hand" }) as const));
+}
+
+/** Returns cards to the extra deck, and says whether any went. */
+export function* toExtra(s: Scope, ids: readonly Id[]): Play<boolean> {
+  return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "extra" }) as const))).length > 0;
+}
+
+export function* draw(s: Scope, count = 1): Play {
+  for (let i = 0; i < count; i++) yield* s.g.do({ type: "draw", player: s.you });
 }
 
 /** Negates a link of the chain and destroys its card. */

@@ -12,6 +12,7 @@ const FACTS: readonly Facts[] = [
   spell("Restoration of the Monarchs", "Equip"),
   spell("Reverse Breaker", "Equip"),
   trap("Xyz Bento"),
+  trap("Synchro Transmission"),
   spell("Myutant Blast", "Equip"),
   monster("Reaper on the Nightmare", 5, 800, 600, "Fusion", "Effect"),
   monster("Chaos Archfiend", 8, 3000, 2000, "Synchro", "Effect"),

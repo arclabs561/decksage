@@ -208,31 +208,46 @@ function* resolveChain(g: Game): Play<Fired[]> {
   const waiting: Fired[] = [];
   const used: Id[] = [];
   for (let link = g.all("chain").at(-1); link !== undefined; link = g.all("chain").at(-1)) {
-    const item = g.thing(link)!.state.item!;
+    const { state, controller: you } = g.thing(link)!;
+    const item = state.item!;
     yield* g.do({ type: "forget" });
-    if (!item.negated) yield* resolve(g, item, g.thing(link)!.controller);
+    const done = !item.negated && (yield* resolve(g, item, you));
     if (item.card && (item.negated || !item.stays)) used.push(item.source);
     yield* g.do({ type: "fade", id: link });
     waiting.push(...(yield* settle(g)));
+    const last = !g.all("chain").length;
+    if (last) {
+      // Used spells and traps stay where they are until the whole chain is done.
+      const left = used.filter((id) => g.thing(id));
+      yield* g.do(...left.map((id) => ({ type: "move", id, to: "grave", how: "rule" }) as const));
+    }
+    if (done && item.effect.afterwards) {
+      const ways = makeable(g, you).filter(({ how }) => how === item.effect.afterwards);
+      if (!ways.length) continue;
+      const options = ways.map(({ id, how }) => card(g, id, you, how));
+      const way = ways[ways.length > 1 ? (yield* pick(you, "summon", options))[0]! : 0]!;
+      // Nobody can respond in the middle of a chain, so not to negate this either.
+      const sure = !last || g.table.attempt !== null;
+      waiting.push(...(yield* make(g, you, way, sure)));
+    }
   }
-  // Used spells and traps stay where they are until the whole chain is done.
-  const left = used.filter((id) => g.thing(id));
-  yield* g.do(...left.map((id) => ({ type: "move", id, to: "grave", how: "rule" }) as const));
   return waiting;
 }
 
-function* resolve(g: Game, item: Item, you: Player): Play {
+/** Carries out one link, and says whether its effect was. */
+function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
   const self = item.source;
   const here = onField(g.thing(self)?.zone);
   if (item.stays) {
-    if (!here) return;
+    if (!here) return false;
     yield* g.do({ type: "live", id: self });
   }
-  if (here && g.face(self).negated) return;
+  if (here && g.face(self).negated) return false;
   const s: Scope = { g, self, you };
   const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
   const act: Act = { ...s, event: item.event, targets };
   yield* carryOut(act, item.effect);
+  return true;
 }
 
 // Activating -----------------------------------------------------------------
@@ -255,8 +270,12 @@ const legal = (s: Scope, target: Target, id: Id): boolean => {
 const candidates = (s: Scope, target: Target): Id[] =>
   s.g.all(target.zone).filter((id) => legal(s, target, id));
 
-const onceKey = (g: Game, player: Player, { id, effect }: Use): string | null =>
-  effect.once === "name" ? `${player} ${printed(g, id).name}` : effect.once ? `${id}` : null;
+const onceKey = (g: Game, player: Player, { id, effect }: Use): string | null => {
+  if (!effect.once) return null;
+  const { name, abilities } = printed(g, id);
+  const which = abilities.findIndex((a) => "effect" in a && a.effect === effect);
+  return `${player} ${effect.once === "name" ? name : id} ${which}`;
+};
 
 function usable(g: Game, player: Player, use: Use): boolean {
   const { id, effect } = use;
@@ -413,7 +432,7 @@ function available(g: Game, me: Player): Action[] {
         { type: "flip", id, pos: "attack", summon: true }));
     }
   }
-  for (const { id, how, sets } of makeable(g, me)) add(how, id, () => make(g, me, id, how, sets));
+  for (const way of makeable(g, me)) add(way.how, way.id, () => make(g, me, way));
   for (const use of uses(g, me)) {
     if (usable(g, me, use)) add("activate", use.id, plain(() => activate(g, me, use)));
   }
@@ -442,14 +461,14 @@ interface Makeable {
 }
 
 /** What this player could summon from the extra deck with the monsters they have. */
-const makeable = (g: Game, you: Player): Makeable[] =>
+export const makeable = (g: Game, you: Player): Makeable[] =>
   g.zone("extra", you).flatMap((id) => (g.face(id).abilities as readonly Ability[]).flatMap((a) => {
     if (a.kind !== "made" || !g.allows({ type: "attempt", id, how: a.how, player: you })) return [];
     const sets = a.sets({ g, self: id, you });
     return sets.length ? [{ id, how: a.how, sets }] : [];
   }));
 
-function* make(g: Game, me: Player, id: Id, how: Made, sets: Makeable["sets"]): Play<Fired[]> {
+function* make(g: Game, me: Player, { id, how, sets }: Makeable, sure = false): Play<Fired[]> {
   const options = sets.map((set) =>
     ({ kind: "materials", label: set.map((m) => g.face(m).name).join(" + "), data: { ids: set } }));
   const used = sets[sets.length > 1 ? (yield* pick(me, "materials", options))[0]! : 0]!;
@@ -457,7 +476,10 @@ function* make(g: Game, me: Player, id: Id, how: Made, sets: Makeable["sets"]): 
   yield* g.do(...used.map((m): Event => how === "xyz"
     ? { type: "move", id: m, to: "material", state: { linked: id } }
     : { type: "move", id: m, to: "grave", how: "material" }));
-  return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos });
+  const summon = { type: "summon", id, how, as: me, pos } as const;
+  if (!sure) return yield* trySummon(g, me, id, how, summon);
+  yield* g.do(summon);
+  return [];
 }
 
 /** Summons, after giving both players a chance to negate it. */
