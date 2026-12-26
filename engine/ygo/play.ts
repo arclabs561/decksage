@@ -36,6 +36,12 @@ export function* yes(player: Player, label: string): Play<boolean> {
   return (yield* pick(player, "may", options))[0] === 0;
 }
 
+export function* position(player: Player): Play<Position> {
+  const all = ["attack", "defence"] as const;
+  const options = all.map((pos) => ({ kind: "position", label: pos, data: {} }));
+  return all[(yield* pick(player, "position", options))[0]!]!;
+}
+
 /** Has a player pick some of these cards, and returns them. */
 export function* choose(
   g: Game, player: Player, kind: string, ids: readonly Id[], least = 1, most = least,
@@ -134,10 +140,13 @@ function broken(g: Game): Event[] {
     fixes.push({ type: "move", id, to: "grave", how: "rule" });
   }
   for (const id of g.all("spell")) {
-    const { linked, live } = g.thing(id)!.state;
-    if (!live || !g.face(id).abilities.some((a) => a.kind === "equip")) continue;
+    const { state: { linked, live }, controller: you } = g.thing(id)!;
+    const equip = g.face(id).abilities.find((a) => a.kind === "equip");
+    if (!live || !equip) continue;
     const on = linked === undefined ? undefined : g.thing(linked);
-    if (on?.zone !== "monster" || on.state.down) fixes.push({ type: "destroy", id });
+    const fits = on?.zone === "monster" && !on.state.down &&
+      (!equip.to || equip.to.ok({ g, self: id, you }, on.id));
+    if (!fits) fixes.push({ type: "destroy", id });
   }
   return fixes;
 }
@@ -478,6 +487,7 @@ function* attack(g: Game, id: Id, target: Id | null): Play {
 function* damageStep(g: Game, id: Id): Play {
   const { target } = g.table.battle!;
   const there = () => fights(g, id) && (target === null || g.thing(target)?.zone === "monster");
+  yield* g.do({ type: "damage step", id, target });
   yield* window(g, "damage");
   if (!there()) return;
   let held: Fired[] = [];

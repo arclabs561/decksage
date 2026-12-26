@@ -55,7 +55,7 @@ export const design = {
       targets: [inGrave((s, _, id) => yours(s, id))],
       run: function* (c) {
         for (const id of target(c)) {
-          const now = yield* summon(c, id);
+          const now = yield* summon(c, id, "attack");
           if (now !== undefined) yield* link(c, now);
         }
       },

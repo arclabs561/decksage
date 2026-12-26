@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { card as option, yes } from "./play.ts";
+import { card as option, position, yes } from "./play.ts";
 import { ROOM, controlled, isMonster, isSpell, isTrap, onField, printed } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Play, Player, Position, Program,
@@ -25,12 +25,19 @@ export const stays = (effect: Partial<Effect>, ...rest: readonly Ability[]): Pro
 
 /** A spell that is put on a monster, and changes it from there. */
 export const equip = (to: Target, ...rest: readonly Ability[]): Program =>
+  equipping(to, { kind: "equip" }, rest);
+
+/** The same, for one that is destroyed if its monster stops fitting. */
+export const equipOnly = (to: Target, ...rest: readonly Ability[]): Program =>
+  equipping(to, { kind: "equip", to }, rest);
+
+const equipping = (to: Target, equipped: Ability, rest: readonly Ability[]): Program =>
   stays({
     targets: [to],
     run: function* (c) {
       for (const id of target(c)) yield* link(c, id);
     },
-  }, { kind: "equip" }, ...rest);
+  }, equipped, ...rest);
 
 // Abilities ------------------------------------------------------------------
 
@@ -99,6 +106,13 @@ export const inGrave = (test: Test): Target => at("grave")((s, f, id) => isMonst
 export const yours = (s: Scope, id: Id): boolean => s.g.thing(id)?.controller === s.you;
 export const faceUp = (s: Scope, id: Id): boolean => !s.g.thing(id)?.state.down;
 
+export const specialSummoned = (s: Scope, id: Id): boolean => {
+  const how = s.g.thing(id)?.state.came?.how;
+  return how !== undefined && !["normal", "set", "flip"].includes(how);
+};
+/** Whether a card belongs to a group of cards that share a word in their names. */
+export const named = (face: Face, word: string): boolean => face.name.includes(word);
+
 /** An effect's targets, without those that are no longer legal. */
 export const target = (c: Act, which = 0): readonly Id[] => c.targets[which] ?? [];
 
@@ -149,6 +163,15 @@ export function* destroy(s: Scope, ids: readonly Id[]): Play {
   yield* s.g.do(...ids.map((id) => ({ type: "destroy", id }) as const));
 }
 
+export function* banish(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "banished" }) as const));
+}
+
+/** Sends cards to the graveyard without destroying them, and says whether any went. */
+export function* sendToGrave(s: Scope, ids: readonly Id[]): Play<boolean> {
+  return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "grave" }) as const))).length > 0;
+}
+
 /** Negates a link of the chain and destroys its card. */
 export function* negateAndDestroy(s: Scope, chainLink: Id): Play {
   const { source } = s.g.thing(chainLink)!.state.item!;
@@ -186,10 +209,11 @@ export function* changePosition(s: Scope, ids: readonly Id[]): Play {
   }));
 }
 
-/** Summons by an effect, and returns what the monster is now. */
+/** Summons by an effect, and returns what the monster is now. Its player picks a position if none is given. */
 export function* summon(
-  s: Scope, id: Id, pos: Position = "attack", as = s.you, how: How = "special",
+  s: Scope, id: Id, given?: Position, as = s.you, how: How = "special",
 ): Play<Id | undefined> {
+  const pos = given ?? (yield* position(as));
   const done = yield* s.g.do({ type: "summon", id, how, as, pos });
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
@@ -198,13 +222,16 @@ export function* link(s: Scope, to: Id): Play {
   yield* s.g.do({ type: "link", id: s.self, to });
 }
 
+export const shuffleDeck = (s: Scope): Play<unknown> =>
+  s.g.do({ type: "shuffle", zone: "deck", player: s.you });
+
 /** Takes a card from the deck to the hand, and shuffles. */
 export function* search(s: Scope, test: (face: Face) => boolean): Play<Id | undefined> {
   const found = s.g.zone("deck", s.you).filter((id) => test(s.g.face(id)));
   const [id] = yield* choose(s, "add to hand", found);
   if (id === undefined) return undefined;
   const done = yield* s.g.do({ type: "move", id, to: "hand" });
-  yield* s.g.do({ type: "shuffle", zone: "deck", player: s.you });
+  yield* shuffleDeck(s);
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
 

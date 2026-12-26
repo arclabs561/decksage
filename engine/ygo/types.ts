@@ -150,6 +150,8 @@ export type Event =
   | { type: "attack"; id: Id; target: Id | null }
   /** Choosing again after the other side's monsters changed. */
   | { type: "aim"; target: Id | null }
+  /** The start of the damage step, before anything is turned face-up. */
+  | { type: "damage step"; id: Id; target: Id | null }
   | { type: "battle over" }
   | { type: "lasting"; effect: Core.Lasting<Ygo> }
   | { type: "expire"; until: string }
@@ -191,8 +193,8 @@ export type Own =
   | { readonly kind: "card"; readonly effect: Effect; readonly stays: boolean }
   /** An effect its controller chooses to use. */
   | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
-  /** Has to keep pointing at a face-up monster, or it is destroyed. */
-  | { readonly kind: "equip" };
+  /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */
+  | { readonly kind: "equip"; readonly to?: Target };
 
 export type Ygo = {
   event: Event;

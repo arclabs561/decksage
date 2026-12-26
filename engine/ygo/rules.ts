@@ -193,6 +193,7 @@ export function rulebook(library: Library): Rulebook {
         },
       },
       aim: { commit: (w, e, g) => w.table({ battle: { ...g.table.battle!, target: e.target } }) },
+      "damage step": {},
       "battle over": {
         commit: (w) => {
           w.table({ battle: null });

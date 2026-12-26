@@ -2,10 +2,19 @@
 // the order they were drawn.
 
 import {
-  attach, banishThis, changePosition, choose, grave, isMonster, justNow, monster, once,
-  other, target, whose, yours,
+  attach, banish, banishThis, changePosition, choose, equipOnly, grave, isMonster, justNow, linked,
+  monster, named, on, once, other, printed, sendToGrave, shuffleDeck, specialSummoned, summon,
+  target, whose, yours,
 } from "../effects.ts";
-import type { Program } from "../effects.ts";
+import type { Id, Program, Scope } from "../effects.ts";
+
+/** Level 8 "Myutant" monsters to summon in place of this one, from the hand or deck. */
+const otherMyutants = (s: Scope, instead: Id): Id[] =>
+  (["hand", "deck"] as const).flatMap((zone) => [...s.g.zone(zone, s.you)]).filter((id) => {
+    const face = printed(s.g, id);
+    return isMonster(face) && named(face, "Myutant") && face.level === 8 &&
+      face.attribute !== printed(s.g, instead).attribute;
+  });
 
 export const drawn = {
   "Xyz Bento": once(
@@ -32,6 +41,34 @@ export const drawn = {
         cost: banishThis,
         targets: [monster((s, _, id) => s.g.thing(id)!.state.came?.from === "extra")],
         run: (c) => changePosition(c, target(c)),
+      },
+    },
+  ),
+
+  "Myutant Blast": equipOnly(
+    monster((s, f, id) => yours(s, id) && named(f, "Myutant") && (f.level ?? 0) >= 8),
+    on("damage step",
+      (s, e) => e.id === linked(s) && e.target !== null && specialSummoned(s, e.target),
+      {
+        run: function* (c) {
+          const { target: id } = c.g.table.battle!;
+          if (id !== null && c.g.thing(id)) yield* banish(c, [id]);
+        },
+      },
+      { optional: true }),
+    {
+      kind: "use",
+      effect: {
+        once: "name",
+        if: (s) => linked(s) !== undefined && otherMyutants(s, linked(s)!).length > 0,
+        cost: banishThis,
+        run: function* (c) {
+          const was = linked(c)!;
+          if (!(yield* sendToGrave(c, c.g.thing(was) ? [was] : []))) return;
+          const [id] = yield* choose(c, "summon", otherMyutants(c, was));
+          if (id !== undefined) yield* summon(c, id);
+          yield* shuffleDeck(c);
+        },
       },
     },
   ),
