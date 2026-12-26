@@ -11,6 +11,7 @@ const FACTS: Record<keyof typeof drawn, Facts> = {
     { name: "Alvarez, the Demon Castle", types: ["Addition:Field"], cost: "{1}" }),
   "Summoning from the Fairy Tale World": chantCard("Summoning from the Fairy Tale World", "{1}"),
   "Prideful Mage": resonator("Prideful Mage", 100, 100),
+  "Starving Dragon": resonator("Starving Dragon", 1000, 1000),
 };
 
 export const CARDS: [string, Entry][] = [
@@ -20,4 +21,5 @@ export const CARDS: [string, Entry][] = [
   ["Tale", vanilla(resonator("Tale", 100, 100, { races: ["Fairy Tale"] }))],
   ["Other Tale", vanilla(resonator("Other Tale", 100, 100, { races: ["Fairy Tale"] }))],
   ["Millium", vanilla(facts({ name: "Millium, Prince of the Light Palace", types: ["Ruler"] }))],
+  ["Costly", vanilla(resonator("Costly", 100, 100, { cost: "{5}" }))],
 ];

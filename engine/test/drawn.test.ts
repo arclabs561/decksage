@@ -52,3 +52,29 @@ test("Prideful Mage cancels a spell when you are nearly dead, unless its player 
   assert.ok(paid.g.all("stones").every((id) => paid.g.thing(id)!.state.rested));
   assert.deepEqual(start(2000, 2).turns(1, ...play, "0 no").names("graveyard", 0), ["Big"]);
 });
+
+test("Starving Dragon draws, and puts something cheap down when it dies", () => {
+  const start = () => new Table(CARDS,
+    { hand: ["Starving Dragon", "Costly", "Fire Bolt"], deck: ["Small", "Big"], stones: 1 });
+  const t = start().turns(1, "play:Starving Dragon");
+  assert.deepEqual(t.names("hand", 0), ["Costly", "Fire Bolt", "Big"]);
+  t.do(t.g.do({ type: "destroy", id: t.find("Starving Dragon") }));
+  t.turns(1, "0 Big");
+  assert.deepEqual(t.names("field"), ["Big"]);
+  assert.deepEqual(t.names("hand", 0), ["Costly", "Fire Bolt"]);
+});
+
+test("Starving Dragon does nothing when it leaves for anywhere else", () => {
+  const t = new Table(CARDS, { field: ["Starving Dragon"], hand: ["Big"] });
+  t.do(t.g.do({ type: "move", id: t.find("Starving Dragon"), to: "hand" }));
+  assert.ok(!t.g.anyFired);
+});
+
+test("a stolen Starving Dragon feeds whoever had it", () => {
+  const t = new Table(CARDS, { field: ["Starving Dragon"], hand: ["Big"] }, { hand: ["Small"] });
+  t.do(t.g.do({ type: "control", id: t.find("Starving Dragon"), player: 1 }));
+  t.do(t.g.do({ type: "destroy", id: t.find("Starving Dragon") }));
+  t.turns(1, "1 Small");
+  assert.deepEqual([t.names("field", 0), t.names("field", 1)], [[], ["Small"]]);
+  assert.deepEqual(t.names("graveyard", 0), ["Starving Dragon"]);
+});

@@ -77,6 +77,14 @@ export const enter = (
 export const awakened = (script: Script): Trigger =>
   enter(script, (s) => s.g.thing(s.self)!.state.awakened === true);
 
+/** When the card is put into a graveyard from the field. */
+export const buried = (script: Script): Trigger => ({
+  kind: "trigger",
+  script,
+  when: (s, e) =>
+    e.type === "move" && e.id === s.self && e.to === "graveyard" && s.g.known(s.self).zone === "field",
+});
+
 /** Raises or lowers ATK and DEF for as long as the card is there. */
 export const adjust = (
   affects: (s: Scope, id: Id, face: Face) => boolean, atk: number, def = atk,
@@ -164,6 +172,11 @@ export function* draw(c: At, count: number, player = c.you): Play {
 
 export function* toHand(c: At, ids: readonly Id[]): Play {
   yield* c.g.do(...ids.map((id) => ({ type: "move", id, to: "hand" }) as const));
+}
+
+/** Puts cards into the field under your control, which is not playing them [1041]. */
+export function* toField(c: At, ids: readonly Id[]): Play {
+  yield* c.g.do(...ids.map((id) => ({ type: "move", id, to: "field", as: c.you }) as const));
 }
 
 export function* toBottom(c: At, ids: readonly Id[]): Play {

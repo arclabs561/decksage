@@ -2,8 +2,9 @@
 // nobody planned for costs. Kept in the order they were drawn.
 
 import {
-  activate, adjust, banishThis, cancel, card, chant, enter, inGraveyard, isResonator, jRulers,
-  pays, quickcast, search, shuffle, spell, target, toHand, type Face, yours,
+  activate, adjust, banishThis, buried, cancel, card, chant, draw, enter, flying, inGraveyard,
+  isChant, isResonator, jRulers, pays, quickcast, search, shuffle, spell, target, toField, toHand,
+  totalCost, type Face, yours,
 } from "../effects.ts";
 
 export const drawn = {
@@ -33,5 +34,13 @@ export const drawn = {
         for (const id of target(c)) if (!(yield* pays(c, id, "{1}"))) yield* cancel(c, [id]);
       },
     }),
+  ),
+
+  "Starving Dragon": card(
+    flying,
+    enter({ run: (c) => draw(c, 1) }),
+    buried({ run: function* (c) {
+      yield* toField(c, yield* search(c, (f) => !isChant(f) && totalCost(f) <= 4, 1, ["hand"]));
+    } }),
   ),
 };
