@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Session } from "../core/core.ts";
 import { missing, newGame, observe, playGame } from "../ygo/game.ts";
-import { LIBRARY, Table, guard, randomGame, set } from "./ygo-table.ts";
+import { DECK, LIBRARY, Table, guard, set } from "./ygo-table.ts";
 
 const DOWN = "face-down card";
 
@@ -217,24 +217,6 @@ test("Mystical Space Typhoon in answer to a continuous trap stops it", () => {
 });
 
 // The whole thing ------------------------------------------------------------
-
-const DECK = {
-  main: [...LIBRARY.keys()].flatMap((name) => [name, name, name]).slice(0, 42),
-  extra: [],
-};
-
-test("200 random duels end, repeat exactly, and replay from their answers", () => {
-  const reasons = new Set<string>();
-  for (let seed = 1; seed <= 200; seed++) {
-    const { match, session } = randomGame(LIBRARY, DECK, seed);
-    reasons.add(session.result!.reason);
-    if (seed % 20) continue;
-    assert.deepEqual(randomGame(LIBRARY, DECK, seed).session.answers, session.answers);
-    const again = new Session(playGame(newGame(match), match), session.answers);
-    assert.deepEqual(again.result, session.result);
-  }
-  assert.ok(reasons.has("no life left"));
-});
 
 test("no option or view names the other player's hidden cards", () => {
   const hidden = new Set<string>();

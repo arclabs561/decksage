@@ -2,6 +2,7 @@
 // here is made up: the real cards' facts stay in the private database.
 
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import type { Decision } from "../core/core.ts";
 import { Session } from "../core/core.ts";
 import { design } from "../ygo/cards/design.ts";
@@ -56,6 +57,27 @@ export function randomGame(library: Library, deck: Setup, seed: number) {
     assert.ok(session.answers.length < 20_000, "the game does not end");
   }
   return { match, g, session };
+}
+
+export const DECK: Setup = {
+  main: [...LIBRARY.keys()].flatMap((name) => [name, name, name]).slice(0, 42),
+  extra: [],
+};
+
+/** A test of many random duels. In files of their own, so that they run side by side. */
+export function randomDuels(from: number, to: number, library = LIBRARY, deck = DECK): void {
+  test(`random duels ${from} to ${to} end, repeat exactly, and replay from their answers`, () => {
+    const reasons = new Set<string>();
+    for (let seed = from; seed <= to; seed++) {
+      const { match, session } = randomGame(library, deck, seed);
+      reasons.add(session.result!.reason);
+      if (seed % 20) continue;
+      assert.deepEqual(randomGame(library, deck, seed).session.answers, session.answers);
+      const again = new Session(playGame(newGame(match), match), session.answers);
+      assert.deepEqual(again.result, session.result);
+    }
+    assert.ok(reasons.has("no life left"));
+  });
 }
 
 /** What starts where. A name can be given with a state, such as face-down. */
