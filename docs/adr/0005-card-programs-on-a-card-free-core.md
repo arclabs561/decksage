@@ -55,7 +55,7 @@ Yu-Gi-Oh! because the owner knows its rules best and can judge the result.
 
 ## What would reverse this
 
-The core was frozen after ten chosen Yu-Gi-Oh! cards (`4c59896`). Ten more were
+The core was frozen after ten chosen Yu-Gi-Oh! cards (`8d1f159`). Ten more were
 then drawn at random from unseen awkward ones and added one commit at a time. If
 cards keep forcing edits to `engine/core`, the split is wrong. Edits to the
 rulebook are expected while whole parts of the rules are missing, and should
@@ -70,7 +70,7 @@ become rarer.
 - 102 set-up situations were played in this engine and in ygopro-core, run
   locally as a separate program. All 102 now end the same. In 25 of them the
   agreement is that both refuse a move. The comparison found three mistakes
-  here, fixed in `d1f3a10`, `540f8f4` and `fdbbd31`. None touched the core.
+  here, fixed in `3374b55`, `af04641` and `8796011`. None touched the core.
 - One drawn card, a Fusion Monster, is still refused in real decks because the
   rulebook has no Fusion Summons.
 
@@ -92,9 +92,9 @@ frozen core.
   same. The one that differs is a stolen Dharc destroyed by the thief's effect.
   ygopro lets the owner use its last effect; the printed text seems not to. No
   official ruling was checked. The comparison also found that a main phase ended
-  too early when somebody responded, fixed in `c77a0e6`.
-- `0ce6e66` says ygopro does not allow Sari in the damage step. That was wrong
-  and is fixed in `72036a6`.
+  too early when somebody responded, fixed in `182af3e`.
+- `7c8e953` says ygopro does not allow Sari in the damage step. That was wrong
+  and is fixed in `838fff7`.
 - 716 of 14,522 Yu-Gi-Oh! cards can now be played, most of them because they have
   no effect text.
 - Force of Will was checked against its rulebook only. Nothing else was
