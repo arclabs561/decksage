@@ -105,8 +105,7 @@ Not built for Yu-Gi-Oh!: "missing the timing" inside an effect.
 Not built for Force of Will: showing the other player what a search found, and
 ordering cards, so Revolution text never switches on. Will is paid automatically.
 Two readings are unconfirmed: how many counters a token copy of Tindalos has, and
-what doubling ATK and DEF means. The programs are not tied to the database yet, so
-no text fingerprint protects them.
+what doubling ATK and DEF means.
 
 ### Fusion and Pendulum Summons (2026-12-27)
 
@@ -121,6 +120,17 @@ no text fingerprint protects them.
 - The comparison found that a Link Monster whose data gives a level of 0 could not
   be summoned. That is fixed.
 - Not built: monsters that can stand in for a Fusion material, and Ritual Summons.
+
+### Force of Will card data (2026-12-27)
+
+- The Force of Will programs are now tied to the card list by a fingerprint of the
+  text, as the Yu-Gi-Oh! ones are. A card with several printings goes by the last
+  one in the list. All 20 programs were reread against that printing.
+- Resonators with only keywords and stones that only produce will need no program,
+  so real decks can be built. Compared card by card with the Python player, the two
+  agree on every fact of the cards that both can play.
+- Rulers with only [Tag] and resonators with [Barrier] are still played only by the
+  Python player.
 
 ## Consequences
 

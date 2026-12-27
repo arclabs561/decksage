@@ -1,0 +1,25 @@
+// Fingerprints of the card text each program was written for. When the text changes,
+// read it again, correct the program, and only then replace the fingerprint.
+
+export const writtenFor: Readonly<Record<string, string>> = {
+  "Pandora, Girl of the Box / Pandora of Light": "76a169cc5f734319",
+  "Chamimi / Chamimi, Guardian of the Sacred Bow": "3d313155b11c6482",
+  "Angel of Wisdom, Cherudim": "931c888da4ec6afd",
+  "Spirit of Fire": "6a5173e7fc8f7566",
+  "Rikugou, Tree Shikigami": "4172a4222259ec1d",
+  "Morgiana, the Wise Servant": "559a1bf5bdd760d1",
+  "Magic Boomerang": "ebb05b564ebf6c57",
+  "Charm of the Princess": "4fdbee5c44ef73e7",
+  "Voice of the False God": "036bb10993e85343",
+  "Charlotte's Water Transformation Magic": "c19bf58931579fa7",
+  "Alvarez, the Demon Castle": "3ead6b7ebf9a6e25",
+  "Summoning from the Fairy Tale World": "b996b37acbf121c8",
+  "Prideful Mage": "27fbba9a1323b842",
+  "Starving Dragon": "a5be07e01bcdfcf5",
+  "Angled Fires of Tindalos": "4edfa15aa14f2fe4",
+  "Riven Emotion: Compassion and Indifference": "0c3af275e45501c1",
+  "Yggdrasil, the World Tree": "9895f6f63180848c",
+  "Dark Charlotte, Alternative": "7c18a92d4e7b2e9b",
+  "Brad and Ki Lua": "2c8c64e56474ef15",
+  "Valentina, Owner of the Theater": "f7fb65358825d069",
+};

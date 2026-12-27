@@ -80,7 +80,7 @@ git clone https://github.com/ProjectIgnis/BabelCDB ygocdb
 **Force of Will.** Set `DECKSAGE_FOW_CARDS` to a card list in FoWSim's
 `cards.json` format. Card text belongs to its publisher, so none is in this
 repository. The engine leaves out standby and refuses any card whose printings
-disagree.
+disagree. The TypeScript engine's tests read the same variable.
 
 ## Checking an engine
 
