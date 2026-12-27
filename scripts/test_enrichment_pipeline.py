@@ -33,40 +33,40 @@ def check_market_data():
 
 def check_pokemon():
     sample_card = {
-        "name": "Charizard ex",
+        "name": "Sample ex",
         "supertype": "Pokémon",
         "subtypes": ["Basic", "ex"],
         "hp": "220",
         "attacks": [
             {
-                "name": "Burning Darkness",
+                "name": "Sample Attack",
                 "damage": "180",
                 "cost": ["Fire", "Fire", "Colorless"],
-                "text": "Discard 2 Energy from this Pokémon.",
+                "text": "Discard Energy from this card.",
             }
         ],
         "abilities": [
             {
-                "name": "Infernal Reign",
-                "text": "Once during your turn, you may search your deck for up to 3 basic Fire Energy cards and attach them to your Pokémon in any way you like.",
+                "name": "Sample Ability",
+                "text": "Attach Energy cards from your deck to your Pokémon.",
                 "type": "Ability",
             }
         ],
     }
     tags = PokemonFunctionalTagger().tag_card(sample_card)
     if not (tags.heavy_hitter and tags.energy_acceleration and tags.tank):
-        raise AssertionError(f"Missing Charizard tags: {tags}")
+        raise AssertionError(f"Missing Pokémon tags: {tags}")
 
 
 def check_yugioh():
     sample_card = {
-        "name": "Ash Blossom & Joyous Spring",
+        "name": "Sample Hand Trap",
         "type": "Effect Monster",
-        "desc": "When a card or effect is activated that includes any of these effects (Quick Effect): You can discard this card; negate that effect. ● Add a card from the Deck to the hand. ● Special Summon from the Deck. ● Send a card from the Deck to the GY.",
+        "desc": "(Quick Effect): When your opponent plays a card, discard this card; negate it.",
     }
     tags = YugiohFunctionalTagger().tag_card(sample_card)
     if not (tags.hand_trap and tags.effect_negation and tags.quick_effect):
-        raise AssertionError(f"Missing Ash Blossom tags: {tags}")
+        raise AssertionError(f"Missing hand trap tags: {tags}")
 
 
 if __name__ == "__main__":

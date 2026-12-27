@@ -141,7 +141,7 @@ def test_card_facts_from_metadata_row_keeps_only_recorded_facts():
     row = {
         "name": "Blue-Eyes White Dragon",
         "type": "Normal Monster",
-        "oracle_text": "This legendary dragon is a powerful engine of destruction.",
+        "oracle_text": "A made-up line about a dragon.",
         "atk": "3000.0",
         "def_stat": "2500.0",
         "level_rank_link": "8.0",

@@ -157,7 +157,7 @@ func TestConvertToCard(t *testing.T) {
 		ID:        89631139,
 		Name:      "Blue-Eyes White Dragon",
 		Type:      "Normal Monster",
-		Desc:      "This legendary dragon is a powerful engine of destruction.",
+		Desc:      "A made-up line about a dragon.",
 		ATK:       &atk,
 		DEF:       &def,
 		Level:     &level,

@@ -134,4 +134,10 @@ See `docs/experimental_narrative.md` for a walkthrough of 63 experiments and `do
 
 ## License
 
-MIT
+MIT, for this project's code. It does not cover card names, card text or card art,
+which belong to their publishers.
+
+DeckSage is an unofficial fan project. It is not affiliated with, endorsed by or
+sponsored by Wizards of the Coast, The Pokémon Company, Nintendo, Konami or any
+other card game publisher. Their names and trademarks are used only to say which
+games the project works with.

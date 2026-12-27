@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Live Enrichment Pipeline Demo
-Demonstrates all enrichment systems with real examples from each game.
+Demonstrates all enrichment systems with one example from each game, two of them made up.
 """
 
 import sys
@@ -65,37 +65,35 @@ except Exception as e:
 # POKEMON EXAMPLE
 # ==============================================================================
 print("\n" + "=" * 80)
-print("POKEMON: Charizard ex")
+print("POKEMON: Sample ex")
 print("=" * 80)
 from pokemon_functional_tagger import PokemonFunctionalTagger
 
 
 pokemon_tagger = PokemonFunctionalTagger()
-charizard = {
-    "name": "Charizard ex",
+pokemon_card = {
+    "name": "Sample ex",
     "supertype": "Pokémon",
     "subtypes": ["Basic", "ex"],
     "hp": "220",
     "attacks": [
         {
-            "name": "Burning Darkness",
+            "name": "Sample Attack",
             "damage": "180",
             "cost": ["Fire", "Fire", "Colorless"],
-            "text": "Discard 2 Energy from this Pokémon.",
+            "text": "Discard Energy from this card.",
         }
     ],
     "abilities": [
         {
-            "name": "Infernal Reign",
-            "text": "Once during your turn, you may search your deck for up to 3 basic Fire Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.",
+            "name": "Sample Ability",
+            "text": "Attach Energy cards from your deck to your Pokémon.",
             "type": "Ability",
         }
     ],
-    "rules": [
-        "Pokémon ex rule: When your Pokémon ex is Knocked Out, your opponent takes 2 Prize cards."
-    ],
+    "rules": ["Sample rule box."],
 }
-pokemon_tags = pokemon_tagger.tag_card(charizard)
+pokemon_tags = pokemon_tagger.tag_card(pokemon_card)
 print("\n📋 Functional Tags:")
 print(f" Heavy hitter: {pokemon_tags.heavy_hitter}")
 print(f" Tank: {pokemon_tags.tank}")
@@ -108,7 +106,7 @@ try:
 
     enricher = LLMSemanticEnricher()
     print(" Calling Claude 3.5 Sonnet...")
-    features = enricher.enrich_card(charizard, "pokemon")
+    features = enricher.enrich_card(pokemon_card, "pokemon")
     print(f" Archetype role: {features.archetype_role}")
     print(f" Play pattern: {features.play_pattern}")
     print(f" Complexity: {features.complexity}/5")
@@ -121,18 +119,18 @@ except Exception as e:
 # YU-GI-OH EXAMPLE
 # ==============================================================================
 print("\n" + "=" * 80)
-print("YU-GI-OH!: Ash Blossom & Joyous Spring")
+print("YU-GI-OH!: Sample Hand Trap")
 print("=" * 80)
 from yugioh_functional_tagger import YugiohFunctionalTagger
 
 
 ygo_tagger = YugiohFunctionalTagger()
-ash_blossom = {
-    "name": "Ash Blossom & Joyous Spring",
+yugioh_card = {
+    "name": "Sample Hand Trap",
     "type": "Effect Monster",
-    "desc": "When a card or effect is activated that includes any of these effects (Quick Effect): You can discard this card; negate that effect. ● Add a card from the Deck to the hand. ● Special Summon from the Deck. ● Send a card from the Deck to the GY.",
+    "desc": "(Quick Effect): When your opponent plays a card, discard this card; negate it.",
 }
-ygo_tags = ygo_tagger.tag_card(ash_blossom)
+ygo_tags = ygo_tagger.tag_card(yugioh_card)
 print("\n📋 Functional Tags:")
 print(f" Hand trap: {ygo_tags.hand_trap}")
 print(f" Quick effect: {ygo_tags.quick_effect}")
@@ -145,7 +143,7 @@ try:
 
     enricher = LLMSemanticEnricher()
     print(" Calling Claude 3.5 Sonnet...")
-    features = enricher.enrich_card(ash_blossom, "yugioh")
+    features = enricher.enrich_card(yugioh_card, "yugioh")
     print(f" Archetype role: {features.archetype_role}")
     print(f" Play pattern: {features.play_pattern}")
     print(f" Complexity: {features.complexity}/5")

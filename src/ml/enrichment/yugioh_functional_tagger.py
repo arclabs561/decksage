@@ -274,11 +274,11 @@ class YugiohFunctionalTagger:
 if __name__ == "__main__":
     # Example usage
     tagger = YugiohFunctionalTagger()
-    # Example card - Ash Blossom & Joyous Spring (famous hand trap)
+    # Example card, with made-up text
     example_card = {
-        "name": "Ash Blossom & Joyous Spring",
+        "name": "Sample Hand Trap",
         "type": "Effect Monster",
-        "desc": "When a card or effect is activated that includes any of these effects (Quick Effect): You can discard this card; negate that effect. ● Add a card from the Deck to the hand. ● Special Summon from the Deck. ● Send a card from the Deck to the GY.",
+        "desc": "(Quick Effect): When your opponent plays a card, discard this card; negate it.",
     }
     tags = tagger.tag_card(example_card)
     print(f"\n{tags.card_name} tags:")

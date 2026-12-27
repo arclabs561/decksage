@@ -55,7 +55,7 @@ func TestCardMarshal(t *testing.T) {
 		ATK:         3000,
 		DEF:         2500,
 		Race:        "Dragon",
-		Description: "This legendary dragon is a powerful engine of destruction.",
+		Description: "A made-up line about a dragon.",
 	}
 
 	data, err := json.Marshal(card)

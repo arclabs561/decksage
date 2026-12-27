@@ -263,28 +263,26 @@ if __name__ == "__main__":
     tagger = PokemonFunctionalTagger()
     # Example card
     example_card = {
-        "name": "Charizard ex",
+        "name": "Sample ex",
         "supertype": "Pokémon",
         "subtypes": ["Basic", "ex"],
         "hp": "220",
         "attacks": [
             {
-                "name": "Burning Darkness",
+                "name": "Sample Attack",
                 "cost": ["Fire", "Fire", "Colorless"],
                 "damage": "180",
-                "text": "Discard 2 Energy from this Pokémon.",
+                "text": "Discard Energy from this card.",
             }
         ],
         "abilities": [
             {
-                "name": "Infernal Reign",
-                "text": "Once during your turn, you may search your deck for up to 3 basic Fire Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.",
+                "name": "Sample Ability",
+                "text": "Attach Energy cards from your deck to your Pokémon.",
                 "type": "Ability",
             }
         ],
-        "rules": [
-            "Pokémon ex rule: When your Pokémon ex is Knocked Out, your opponent takes 2 Prize cards."
-        ],
+        "rules": ["Sample rule box."],
     }
     tags = tagger.tag_card(example_card)
     print(f"\n{tags.card_name} tags:")
