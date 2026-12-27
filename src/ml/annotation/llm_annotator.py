@@ -499,9 +499,6 @@ Return a structured response that matches the output schema."""
                 for kw in ["same function", "same role", "substitute", "interchangeable"]
             ):
                 # Log warning but don't retry - let it through
-                import logging
-
-                logger = logging.getLogger(__name__)
                 logger.warning(
                     f"Potential contradiction: Reasoning suggests high similarity but score is low "
                     f"({output.similarity_score:.2f}) for {output.card1} vs {output.card2}"
@@ -509,9 +506,6 @@ Return a structured response that matches the output schema."""
 
         # Check for shared archetype but very low score
         if output.similarity_score < 0.2 and "archetype" in output.reasoning.lower():
-            import logging
-
-            logger = logging.getLogger(__name__)
             logger.warning(
                 f"Potential contradiction: Reasoning mentions shared archetype but score is very low "
                 f"({output.similarity_score:.2f}) for {output.card1} vs {output.card2}"
@@ -1275,18 +1269,12 @@ class LLMAnnotator:
                                 # Skip to enrichment step (topology handles validation)
                                 # Note: topology returns annotation, continue to enrichment
                             except TimeoutError:
-                                import logging
-
-                                logger = logging.getLogger(__name__)
                                 logger.warning(
                                     f"Agent topology timeout for {card1} vs {card2}, falling back to direct agent"
                                 )
                                 # Fall back to direct agent
                                 ann = None  # Force fallback
                             except Exception as e:
-                                import logging
-
-                                logger = logging.getLogger(__name__)
                                 logger.warning(
                                     f"Agent topology failed for {card1} vs {card2}, falling back to direct agent: {e}"
                                 )
@@ -1394,9 +1382,6 @@ class LLMAnnotator:
                             # If violation detected, prefer to log and let prompt handle it next time
                             # Only force if score is significantly below minimum (more than 0.2 difference)
                             if violation_reason and min_score is not None:
-                                import logging
-
-                                logger = logging.getLogger(__name__)
                                 # Only force if score is way off (more than 0.2 below minimum)
                                 if ann.similarity_score < min_score - 0.2:
                                     logger.warning(
