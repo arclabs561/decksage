@@ -182,21 +182,19 @@ retires it.
 
 ## 7. Simulation, as an instrument (parallel track)
 
-**Today:** Pokémon `cabt` runs (114 games/s, mirror-match degeneracy detected and
-reported as `partial`); Magic waits on a Forge jar; Yu-Gi-Oh! waits on a licence
-decision. `docs/adr/0004-*` sets Gate A before any optimisation claim.
+**Today (2026-12-26):** Pokémon, Magic, Yu-Gi-Oh! and Force of Will all run, in
+batches or one decision at a time (`docs/simulation.md`). `docs/adr/0004-*` sets
+Gate A before any optimisation claim.
 
-**Gate A result, 2026-10-29: FAILED at the first check.** `scripts/simulation/gate_a.py`
-ran the Pokémon engine twice on the same deck pair and the same seed schedule and
-got *different* per-game outcome vectors (8 games each, 3 wins / 0 losses / 5 draws
-in the first). The engine's `battle_start` is not reproducible from our side, so
-no comparison built on it can be trusted — the instrument fails before it measures
-anything. Magic and Yu-Gi-Oh! correctly return `NOT_PROVEN` with their reasons.
+**Engine checks:** `scripts/simulation/gate_a.py` passes for Magic, Yu-Gi-Oh! and
+Force of Will. It fails for Pokémon: the engine shuffles from its own clock and
+takes no seed, so its games cannot be replayed. The Pokémon results reported here
+on 2026-10-29 were also wrong, because the adapter misread the winner.
 
-**To finish:** find why the engine is non-deterministic (unseeded RNG inside
-`libcg`, or process-global state) and make the seed schedule real, or accept that
-win rates from this engine are unusable and stop there — which is a legitimate
-outcome for item 7.
+**To finish:** run ADR-0004's cheap falsifier first. Then test the parts of Gate A
+the script does not cover: a known strong deck beating random legal decks, and
+agreement with real results. The simple players here are weak, so their win rates
+say little about how a deck does with people playing it.
 
 **Done when:** a deck ranking is reproducible from a seed schedule and the
 coverage list, and the ADR's refusal list is still respected.

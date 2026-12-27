@@ -1,18 +1,20 @@
 """Pokémon adapter over `cabt`, the engine shipped for the Kaggle battle challenge.
 
-This is the one engine measured running full games headless on this laptop:
-36-47 games/second with a trivial policy (see
-`.agents/reports/2026-10-28-simulation-engines-research.md` §4.2).
+`CabtEnvironment` plays one decision at a time; `CabtSimulator` runs batches of it.
 
-Two limits are structural, not implementation gaps:
+Three limits are structural, not implementation gaps:
 
 * Decks are 60 integer card ids, so a deck expressed as card names needs an
   explicit `card_ids` mapping. Without it the adapter refuses rather than
   guessing — a wrong mapping plays a different deck.
 * Only one card pool is covered (the challenge format). `coverage` says so.
+* The engine shuffles from its own clock and takes no seed, so a game cannot be
+  replayed. `repeatable` is False and gate A's determinism check fails.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 from .contract import (
     BatchResult,
@@ -21,9 +23,8 @@ from .contract import (
     Game,
     GameOutcome,
     Refusal,
-    SimStatus,
-    Timer,
 )
+from .env import Decision, Option, OrderedPlayer, Player, play_batch
 
 
 def _engine():
@@ -34,6 +35,108 @@ def _engine():
     except Exception as exc:  # pragma: no cover - depends on the host
         return None, None, f"kaggle-environments not importable: {exc}"
     return game_module, cabt_module, ""
+
+
+# The engine publishes no names for its option codes. These were read off the
+# fields each code carries (13 has an attackId, 9 names a target in play, ...).
+# An unlisted code keeps its number, so nothing is mislabelled silently.
+_OPTION_KINDS = {
+    0: "number",
+    1: "yes",
+    2: "no",
+    3: "card",
+    6: "energy",
+    7: "play",
+    8: "attach",
+    9: "evolve",
+    10: "ability",
+    12: "retreat",
+    13: "attack",
+    14: "end",
+    15: "skill",
+}
+
+
+def winner_of(result: int) -> str:
+    """The engine reports the winning player's index: 0, 1, or 2 for a draw."""
+    return {0: "a", 1: "b"}.get(result, "draw")
+
+
+class CabtEnvironment:
+    game = Game.POKEMON
+    engine = "cabt (kaggle-environments)"
+    repeatable = False
+    delegated: tuple[str, ...] = ()
+
+    def __init__(self) -> None:
+        self._engine, _module, why = _engine()
+        if self._engine is None:
+            raise Refusal(self.game, "engine unavailable", why)
+        self._open = False
+        self._select: dict = {}
+
+    def reset(self, deck_a: DeckList, deck_b: DeckList, seed: int) -> Decision | GameOutcome:
+        ids_a, ids_b = _deck_ids(deck_a), _deck_ids(deck_b)
+        self.close()
+        obs, start = self._engine.battle_start(ids_a, ids_b)
+        if obs is None:
+            code = getattr(start, "errorType", "unknown")
+            raise Refusal(self.game, "engine rejected a deck", f"error {code}")
+        self._open = True
+        return self._point(obs)
+
+    def step(self, choice: Sequence[int]) -> Decision | GameOutcome:
+        return self._point(self._engine.battle_select(list(choice)))
+
+    def close(self) -> None:
+        if self._open:
+            self._engine.battle_finish()
+            self._open = False
+
+    def _point(self, obs: dict) -> Decision | GameOutcome:
+        table = obs["current"]
+        if table["result"] != -1:
+            self.close()
+            return GameOutcome(winner=winner_of(table["result"]), turns=table["turn"])
+        select = obs["select"]
+        options = tuple(
+            Option(_OPTION_KINDS.get(o["type"], f"option_{o['type']}"), data=o)
+            for o in select["option"]
+        )
+        return Decision(
+            player=table["yourIndex"],
+            kind=f"{select['type']}/{select['context']}",
+            options=options,
+            least=select["minCount"],
+            most=min(select["maxCount"], len(options)),
+            view=table,
+        )
+
+
+def simple_player() -> Player:
+    """Builds the board first and attacks last, because attacking ends the turn."""
+    return OrderedPlayer(
+        ["evolve", "ability", "attach", "play", "yes", "*", "attack", "end", "retreat"],
+        name="build-then-attack",
+    )
+
+
+def _deck_ids(deck: DeckList) -> list[int]:
+    if not deck.card_ids:
+        raise Refusal(
+            Game.POKEMON,
+            "deck has no card_id mapping",
+            "cabt addresses cards by integer id; pass DeckList.card_ids",
+        )
+    missing = [name for name in deck.cards if name not in deck.card_ids]
+    if missing:
+        raise Refusal(Game.POKEMON, f"no id for {len(missing)} cards", f"first: {missing[0]}")
+    ids: list[int] = []
+    for name, count in deck.cards.items():
+        ids.extend([deck.card_ids[name]] * count)
+    if len(ids) != 60:
+        raise Refusal(Game.POKEMON, f"deck has {len(ids)} cards, format needs 60")
+    return ids
 
 
 class CabtSimulator:
@@ -52,86 +155,17 @@ class CabtSimulator:
                 why or "engine importable",
                 "one card pool (challenge format)",
                 "needs an explicit name->id mapping in DeckList.card_ids",
-                "measured 36-47 games/s with a first-option policy",
+                "takes no seed: games cannot be replayed",
             ),
         )
 
-    def _deck_ids(self, deck: DeckList) -> list[int]:
-        if not deck.card_ids:
-            raise Refusal(
-                self.game,
-                "deck has no card_id mapping",
-                "cabt addresses cards by integer id; pass DeckList.card_ids",
-            )
-        missing = [name for name in deck.cards if name not in deck.card_ids]
-        if missing:
-            raise Refusal(self.game, f"no id for {len(missing)} cards", f"first: {missing[0]}")
-        ids: list[int] = []
-        for name, count in deck.cards.items():
-            ids.extend([deck.card_ids[name]] * count)
-        if len(ids) != 60:
-            raise Refusal(self.game, f"deck has {len(ids)} cards, format needs 60")
-        return ids
-
     def batch(self, deck_a: DeckList, deck_b: DeckList, games: int, seed: int = 0) -> BatchResult:
-        game_module, _module, why = _engine()
-        if game_module is None:
-            raise Refusal(self.game, "engine unavailable", why)
-        ids_a, ids_b = self._deck_ids(deck_a), self._deck_ids(deck_b)
-
-        timer = Timer()
-        outcomes: list[GameOutcome] = []
-        errors: list[str] = []
-        for _ in range(games):
-            try:
-                obs, _info = game_module.battle_start(ids_a, ids_b)
-                steps = 0
-                while obs["current"]["result"] == -1 and steps < 5000:
-                    select = obs["select"]
-                    obs = game_module.battle_select(list(range(select["maxCount"])))
-                    steps += 1
-                result = obs["current"]["result"]
-                game_module.battle_finish()
-                winner = "draw" if result == 0 else ("a" if result == 1 else "b")
-                outcomes.append(GameOutcome(winner=winner, turns=steps))
-            except Exception as exc:  # pragma: no cover - engine internals
-                errors.append(str(exc)[:120])
-                try:
-                    game_module.battle_finish()
-                except Exception:
-                    pass
-                break
-
-        wins_a = sum(1 for o in outcomes if o.winner == "a")
-        wins_b = sum(1 for o in outcomes if o.winner == "b")
-        draws = sum(1 for o in outcomes if o.winner == "draw")
-        played = len(outcomes)
-        notes = ["first-option policy; not a skilled opponent"]
-        # A deterministic policy in a mirror match is a broken instrument, not a
-        # result: seat order decides every game. Say so instead of reporting 100%.
-        mirror = deck_a.cards == deck_b.cards
-        degenerate = mirror and played > 1 and (wins_a in (0,) or wins_b in (0,))
-        if degenerate:
-            notes.append(
-                "degenerate: deterministic policy in a mirror match, seat order decides every game"
+        env = CabtEnvironment()
+        try:
+            result = play_batch(
+                env, deck_a, deck_b, [simple_player(), simple_player()], games, seed
             )
-        if errors:
-            notes.append(f"stopped after {len(errors)} engine error(s): {errors[0]}")
-        if played < games:
-            notes.append(f"asked for {games} games, completed {played}")
-        return BatchResult(
-            game=self.game,
-            deck_a=deck_a,
-            deck_b=deck_b,
-            games=played,
-            wins_a=wins_a,
-            wins_b=wins_b,
-            draws=draws,
-            outcomes=outcomes,
-            status=SimStatus.PARTIAL if (errors or played < games or degenerate) else SimStatus.OK,
-            engine=self.engine,
-            seed=seed,
-            wall_ms=timer.ms(),
-            notes=notes,
-            coverage={"card_pool": "challenge format only", "policy": "first-option"},
-        )
+        finally:
+            env.close()
+        result.coverage["card_pool"] = "challenge format only"
+        return result

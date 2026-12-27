@@ -1,0 +1,669 @@
+// The order things happen in: turns, summons, chains, battle.
+
+import type { Decision, Option } from "../core/core.ts";
+import { FIELD, freeScales, isLink, places } from "./board.ts";
+import {
+  controlled, inScale, isMonster, isPendulum, isSpell, isTrap, onField, printed,
+} from "./rules.ts";
+import type {
+  Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
+  Scope, Speed, State, Target,
+} from "./types.ts";
+import { other } from "./types.ts";
+
+export class Over extends Error {}
+
+const LARGEST_HAND = 6;
+const LASTING = ["Continuous", "Equip", "Field"];
+/** Putting a Pendulum card in its zone, which is activating it as a spell. */
+const SCALE: Effect = { run: function* () {} };
+
+export const pick = function* (
+  player: Player, kind: string, options: readonly Option[], least = 1, most = 1,
+): Play<readonly number[]> {
+  const decision: Decision = { player, kind, options, least, most };
+  return yield decision;
+};
+
+/** A card as an option for this player, who may not know what it is. */
+export const card = (g: Game, id: Id, viewer: Player, kind = "card"): Option => {
+  const { controller, zone } = g.known(id);
+  const face = controller === viewer && onField(zone) ? printed(g, id) : g.face(id);
+  return { kind, label: face.name, data: { id, controller } };
+};
+
+export function* yes(player: Player, label: string): Play<boolean> {
+  const options = [
+    { kind: "yes", label, data: {} },
+    { kind: "no", label: "no", data: {} },
+  ];
+  return (yield* pick(player, "may", options))[0] === 0;
+}
+
+export function* position(player: Player): Play<Position> {
+  const all = ["attack", "defence"] as const;
+  const options = all.map((pos) => ({ kind: "position", label: pos, data: {} }));
+  return all[(yield* pick(player, "position", options))[0]!]!;
+}
+
+/** Has a player pick one of these places for a card, if it matters to anything in this duel. */
+export function* place(
+  g: Game, player: Player, zone: "monster" | "spell", id: Id, free: readonly number[] = places(g, player, zone, id),
+): Play<{ place?: number }> {
+  if (!free.length) return {};
+  const options = free.map((n) => ({ kind: "place", label: `${zone} ${n}`, data: { place: n } }));
+  const at = g.table.placed && free.length > 1 ? (yield* pick(player, "place", options))[0]! : 0;
+  return { place: free[at]! };
+}
+
+/** Puts a spell or trap on the field, and returns what it is there. An older Field Spell makes way. */
+export function* toSpells(
+  g: Game, player: Player, id: Id, state: State, free?: readonly number[],
+): Play<Id | undefined> {
+  const where = yield* place(g, player, "spell", id, free);
+  if (where.place === FIELD) {
+    const old = controlled(g, player, "spell").filter((i) => g.thing(i)!.state.place === FIELD);
+    yield* g.do(...old.map((i) => ({ type: "move", id: i, to: "grave", how: "rule" }) as const));
+  }
+  const done = yield* g.do({ type: "move", id, to: "spell", as: player, state: { ...state, ...where } });
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+/** Has a player pick some of these cards, and returns them. */
+export function* choose(
+  g: Game, player: Player, kind: string, ids: readonly Id[], least = 1, most = least,
+): Play<Id[]> {
+  if (ids.length <= least) return [...ids];
+  const options = ids.map((id) => card(g, id, player));
+  const at = yield* pick(player, kind, options, least, Math.min(most, ids.length));
+  return at.map((i) => ids[i]!);
+}
+
+// Turns ----------------------------------------------------------------------
+
+export function* turn(g: Game): Play {
+  yield* g.do({ type: "turn" });
+  const me = g.table.active;
+  yield* phase(g, "draw");
+  if (g.table.turn > 1) yield* g.do({ type: "draw", player: me });
+  yield* window(g);
+  yield* phase(g, "standby");
+  yield* window(g);
+  yield* phase(g, "main 1");
+  if ((yield* main(g)) === "battle") {
+    yield* battlePhase(g);
+    yield* phase(g, "main 2");
+    yield* main(g);
+  }
+  yield* phase(g, "end");
+  yield* window(g);
+  const hand = g.zone("hand", me);
+  if (hand.length > LARGEST_HAND) {
+    const gone = yield* choose(g, me, "discard", hand, hand.length - LARGEST_HAND);
+    yield* g.do(...gone.map((id) => ({ type: "move", id, to: "grave", how: "discard" }) as const));
+    yield* window(g);
+  }
+  yield* g.do({ type: "expire", until: "turn" }, { type: "expire", until: `turn ${g.table.turn}` });
+  yield* window(g);
+}
+
+function* phase(g: Game, name: Phase): Play {
+  yield* g.do({ type: "phase", name });
+}
+
+// Responding and chains ------------------------------------------------------
+
+/**
+ * Lets everything respond to what has just happened, chain by chain, until
+ * nobody wants to. Returns triggered effects that have to wait longer.
+ */
+function* window(g: Game, moment: Moment = "open", held: readonly Fired[] = []): Play<Fired[]> {
+  yield* g.do({ type: "moment", name: moment });
+  let waiting = [...held];
+  for (;;) {
+    waiting.push(...(yield* settle(g)));
+    // Effects set off while a chain is being built wait until it is done.
+    if (moment !== "summon" && !g.all("chain").length) {
+      yield* chainTriggers(g, waiting);
+      waiting = [];
+    }
+    yield* respond(g);
+    if (!g.all("chain").length) break;
+    if (moment !== "summon") yield* g.do({ type: "forget" });
+    waiting.push(...(yield* resolveChain(g)));
+  }
+  // What was paid for a summon can only be responded to once the summon is over.
+  if (moment !== "summon") yield* g.do({ type: "forget" });
+  yield* g.do({ type: "moment", name: "open" });
+  return waiting;
+}
+
+/** What needs no chain: rules, and texts that just happen. Returns the rest. */
+function* settle(g: Game): Play<Fired[]> {
+  const waiting: Fired[] = [];
+  for (;;) {
+    const fixes: Event[] = [];
+    for (const e of broken(g)) {
+      fixes.push(e.type === "control" ? { ...e, ...(yield* place(g, e.player, "monster", e.id)) } : e);
+    }
+    const done = yield* g.do(...fixes);
+    if (g.table.lost.length) throw new Over();
+    if (!done.length && !g.anyFired) return waiting;
+    for (const f of g.takeFired()) {
+      // Several cards moving at once set an effect off only once.
+      const again = waiting.some((w) => w.source === f.source && w.ability === f.ability && f.ability.optional);
+      if (again) continue;
+      if (!f.ability.quiet) waiting.push(f);
+      else {
+        const act: Act = { g, self: f.source, you: f.you, event: f.event, targets: [] };
+        yield* carryOut(act, f.ability.effect);
+      }
+    }
+  }
+}
+
+function* carryOut(act: Act, effect: Effect): Play {
+  const { g, self: id, you: player } = act;
+  yield* g.do({ type: "cause", by: { id, player } });
+  yield* effect.run(act);
+  yield* g.do({ type: "cause", by: null });
+}
+
+/** What the rules put right on their own. */
+function broken(g: Game): Event[] {
+  const fixes: Event[] = [];
+  for (const player of [0, 1] as const) {
+    if (g.table.life[player] <= 0) fixes.push({ type: "lose", player, reason: "no life left" });
+  }
+  for (const id of g.all("monster")) {
+    const thing = g.thing(id)!;
+    const player = g.face(id).claimed ?? thing.state.home ?? thing.owner;
+    if (player === thing.controller) continue;
+    const room = places(g, player, "monster").length > 0;
+    fixes.push(room ? { type: "control", id, player } : { type: "move", id, to: "grave", how: "rule" });
+  }
+  for (const id of g.all("material")) {
+    const { linked } = g.thing(id)!.state;
+    if (g.thing(linked!)?.zone === "monster" || linked === g.table.attempt?.id) continue;
+    fixes.push({ type: "move", id, to: "grave", how: "rule" });
+  }
+  for (const id of g.all("spell")) {
+    const thing = g.thing(id)!;
+    const { state: { linked, live }, controller: you } = thing;
+    const equip = g.face(id).abilities.find((a) => a.kind === "equip" && g.rulebook.works(thing, a)) as
+      Extract<Ability, { kind: "equip" }> | undefined;
+    if (!live || !equip) continue;
+    const on = linked === undefined ? undefined : g.thing(linked);
+    const fits = on?.zone === "monster" && !on.state.down &&
+      (!equip.to || equip.to.ok({ g, self: id, you }, on.id));
+    if (!fits) fixes.push({ type: "destroy", id });
+  }
+  return fixes;
+}
+
+/** Puts triggered effects on a new chain, in the order the rules give them. */
+function* chainTriggers(g: Game, fired: readonly Fired[]): Play {
+  const { active } = g.table;
+  for (const optional of [false, true]) {
+    for (const player of [active, other(active)]) {
+      const left = fired.filter((f) => f.you === player && !!f.ability.optional === optional);
+      while (left.length) {
+        let next = 0;
+        if (left.length > 1) {
+          const options = left.map((f) => card(g, f.source, player, "trigger"));
+          next = (yield* pick(player, "which effect first", options))[0]!;
+        }
+        const [f] = left.splice(next, 1) as [Fired];
+        const use: Use = {
+          id: f.source, effect: f.ability.effect, card: false, stays: false, event: f.event,
+          speed: f.ability.effect.speed ?? 1,
+        };
+        if (!usable(g, player, use)) continue;
+        if (optional && !(yield* yes(player, `use ${g.face(f.source).name}`))) continue;
+        yield* activate(g, player, use);
+      }
+    }
+  }
+}
+
+/** Players take turns adding to the chain until both pass. */
+function* respond(g: Game): Play {
+  const top = g.all("chain").at(-1);
+  let player = top === undefined ? g.table.active : other(g.thing(top)!.controller);
+  for (let passes = 0; passes < 2; player = other(player)) {
+    const uses = responses(g, player);
+    let added = false;
+    if (uses.length) {
+      const pass = { kind: "pass", label: "pass", data: {} };
+      const options = [pass, ...uses.map((u) => card(g, u.id, player, "activate"))];
+      const [at] = yield* pick(player, "respond", options);
+      if (at! > 0) added = yield* activate(g, player, uses[at! - 1]!);
+    }
+    passes = added ? 0 : passes + 1;
+  }
+}
+
+function* resolveChain(g: Game): Play<Fired[]> {
+  const waiting: Fired[] = [];
+  const used: Id[] = [];
+  for (let link = g.all("chain").at(-1); link !== undefined; link = g.all("chain").at(-1)) {
+    const { state, controller: you } = g.thing(link)!;
+    const item = state.item!;
+    const done = !item.negated && (yield* resolve(g, item, you));
+    if (item.card && (item.negated || !item.stays)) used.push(item.source);
+    yield* g.do({ type: "fade", id: link });
+    waiting.push(...(yield* settle(g)));
+    const last = !g.all("chain").length;
+    if (last) {
+      // Used spells and traps stay where they are until the whole chain is done.
+      const left = used.filter((id) => g.thing(id));
+      yield* g.do(...left.map((id) => ({ type: "move", id, to: "grave", how: "rule" }) as const));
+    }
+    if (done && item.effect.afterwards) {
+      const ways = makeable(g, you).filter(({ how }) => how === item.effect.afterwards);
+      if (!ways.length) continue;
+      const options = ways.map(({ id, how }) => card(g, id, you, how));
+      const way = ways[ways.length > 1 ? (yield* pick(you, "summon", options))[0]! : 0]!;
+      // Nobody can respond in the middle of a chain, so not to negate this either.
+      const sure = !last || g.table.attempt !== null;
+      waiting.push(...(yield* make(g, you, way, sure)));
+    }
+  }
+  return waiting;
+}
+
+/** Carries out one link, and says whether its effect was. */
+function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
+  const self = item.source;
+  const here = onField(g.thing(self)?.zone);
+  if (item.stays && here) yield* g.do({ type: "live", id: self });
+  // These do nothing once they are gone. Another spell that stays, like Swords, still does.
+  const gone = item.there && !here;
+  if (gone && (inScale(g.known(self)) || printed(g, self).kinds.some((k) => LASTING.includes(k)))) return false;
+  if (here && g.face(self).negated) return false;
+  const s: Scope = { g, self, you };
+  const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
+  const act: Act = { ...s, event: item.event, targets };
+  yield* carryOut(act, item.effect);
+  return true;
+}
+
+// Activating -----------------------------------------------------------------
+
+/** One effect a player could activate. */
+interface Use {
+  readonly id: Id;
+  readonly effect: Effect;
+  readonly card: boolean;
+  readonly stays: boolean;
+  readonly speed: Speed;
+  readonly event: Event | null;
+}
+
+const legal = (s: Scope, target: Target, id: Id): boolean => {
+  const thing = s.g.thing(id);
+  return thing?.zone === target.zone && !thing.state.doomed && target.ok(s, id);
+};
+
+const candidates = (s: Scope, target: Target): Id[] =>
+  s.g.all(target.zone).filter((id) => legal(s, target, id));
+
+const onceKey = (g: Game, player: Player, { id, effect }: Use): string | null => {
+  if (!effect.once) return null;
+  const { name, abilities } = printed(g, id);
+  const which = abilities.findIndex((a) => "effect" in a && a.effect === effect);
+  return `${player} ${effect.once === "name" ? name : id} ${which}`;
+};
+
+function usable(g: Game, player: Player, use: Use): boolean {
+  const { id, effect } = use;
+  const { moment, spent } = g.table;
+  const during = effect.during ?? ["open"];
+  const s: Scope = { g, self: id, you: player };
+  const key = onceKey(g, player, use);
+  return (
+    g.allows({ type: "activate", id, player, card: use.card }) &&
+    (use.event !== null || during.includes(moment) ||
+      (use.speed === 3 && moment === "damage") ||
+      // Once something has responded to a summon, that can be responded to as usual.
+      (moment === "summon" && during.includes("open") && g.all("chain").length > 0)) &&
+    (key === null || !spent.includes(key)) &&
+    (!effect.if || effect.if(s)) &&
+    (!effect.cost || effect.cost.can(s)) &&
+    (effect.targets ?? []).every((t) =>
+      candidates(s, t).filter((c) => !(use.card && c === id)).length >= (t.least ?? 1))
+  );
+}
+
+const speedOf = (kinds: readonly string[]): Speed =>
+  kinds.includes("Counter") ? 3 : kinds.includes("Trap") || kinds.includes("Quick-Play") ? 2 : 1;
+
+/** Everything this player has that could be activated at some time. */
+function uses(g: Game, player: Player): Use[] {
+  const found: Use[] = [];
+  const { turn, active } = g.table;
+  const add = (id: Id): void => {
+    const thing = g.thing(id)!;
+    const set = thing.zone === "spell" && thing.state.down === true;
+    const face = set ? printed(g, id) : g.face(id);
+    if (thing.zone === "hand" && isPendulum(face) && active === player && freeScales(g, player).length) {
+      found.push({ id, effect: SCALE, card: true, stays: true, speed: 1, event: null });
+    }
+    for (const a of face.abilities as readonly Ability[]) {
+      if (a.kind === "card") {
+        const speed = speedOf(face.kinds);
+        const waited = set && (thing.state.arrived! < turn || speed === 1);
+        const fromHand = thing.zone === "hand" && places(g, player, "spell", id).length > 0 &&
+          ((isSpell(face) && active === player) || a.fromHand?.({ g, self: id, you: player }));
+        if (waited || fromHand) {
+          found.push({ id, effect: a.effect, card: true, stays: a.stays, speed, event: null });
+        }
+      } else if (a.kind === "use" && !set && g.rulebook.works(thing, a)) {
+        const speed = a.effect.speed ?? 1;
+        found.push({ id, effect: a.effect, card: false, stays: false, speed, event: null });
+      }
+    }
+  };
+  for (const zone of ["spell", "monster"] as const) controlled(g, player, zone).forEach(add);
+  for (const zone of ["hand", "grave"] as const) g.zone(zone, player).forEach(add);
+  return found;
+}
+
+function responses(g: Game, player: Player): Use[] {
+  const top = g.all("chain").at(-1);
+  const item = top === undefined ? undefined : g.thing(top)!.state.item!;
+  const least = Math.max(2, item?.speed ?? 2);
+  const silenced = ({ id, card }: Use): boolean =>
+    !!item?.effect.silences?.(
+      { g, self: item.source, you: g.thing(top!)!.controller }, { id, player, card });
+  return uses(g, player).filter((u) => u.speed >= least && !silenced(u) && usable(g, player, u));
+}
+
+function* activate(g: Game, player: Player, use: Use): Play<boolean> {
+  const { effect, event, stays, speed } = use;
+  return yield* g.attempt(function* () {
+    let source = use.id;
+    const key = onceKey(g, player, use);
+    if (use.card && g.thing(source)!.zone === "hand") {
+      const put = effect === SCALE
+        ? toSpells(g, player, source, { as: ["Spell", "Pendulum"] }, freeScales(g, player))
+        : toSpells(g, player, source, {});
+      source = (yield* put) ?? source;
+    } else if (use.card) yield* g.do({ type: "open", id: source });
+    const s: Scope = { g, self: source, you: player };
+    if (key !== null) yield* g.do({ type: "spend", what: key });
+    if (effect.cost) yield* effect.cost.pay(s);
+    const targets: Id[][] = [];
+    for (const t of effect.targets ?? []) {
+      const ids = candidates(s, t).filter((id) => !(use.card && id === source));
+      const least = t.least ?? 1;
+      if (ids.length < least) return false;
+      targets.push(yield* choose(g, player, "target", ids, least, t.most ?? least));
+    }
+    const there = onField(g.thing(source)?.zone);
+    const item: Item = { effect, source, card: use.card, stays, there, speed, targets, event, negated: false };
+    yield* g.do({ type: "chain", player, item });
+    return true;
+  });
+}
+
+// Main phase -----------------------------------------------------------------
+
+interface Action {
+  readonly option: Option;
+  /** Returns triggered effects that waited for a summon to go through. */
+  readonly run: () => Play<Fired[]>;
+}
+
+const plain = (play: () => Play<unknown>) => function* (): Play<Fired[]> {
+  yield* play();
+  return [];
+};
+
+function* main(g: Game): Play<"battle" | "end"> {
+  yield* window(g);
+  const me = g.table.active;
+  for (;;) {
+    const actions = available(g, me);
+    const leave: Option[] = [{ kind: "end", label: "end turn", data: {} }];
+    if (g.table.phase === "main 1" && g.table.turn > 1) {
+      leave.unshift({ kind: "battle", label: "battle phase", data: {} });
+    }
+    const [at] = yield* pick(me, "main", [...actions.map((a) => a.option), ...leave]);
+    const action = actions[at!];
+    if (!action) {
+      const { activated } = g.table;
+      yield* window(g);
+      // If anybody responds to that, the phase goes on.
+      if (g.table.activated > activated) continue;
+      return leave[at! - actions.length]!.kind as "battle" | "end";
+    }
+    yield* window(g, "open", yield* action.run());
+  }
+}
+
+/** How many tributes this monster can count as. */
+const worth = (g: Game, id: Id): number =>
+  Math.max(1, ...g.face(id).abilities.map((a) => (a.kind === "tribute" ? a.worth : 1)));
+
+const tributes = (level: number): number => (level < 5 ? 0 : level < 7 ? 1 : 2);
+
+function available(g: Game, me: Player): Action[] {
+  const actions: Action[] = [];
+  const { turn, spent } = g.table;
+  const add = (kind: string, id: Id, run: () => Play<Fired[]>) =>
+    actions.push({ option: card(g, id, me, kind), run });
+  const mine = controlled(g, me, "monster");
+
+  for (const id of g.zone("hand", me)) {
+    const face = g.face(id);
+    if (isMonster(face) && face.level !== null && !spent.includes("summon")) {
+      const need = tributes(face.level);
+      if (need ? mine.reduce((n, m) => n + worth(g, m), 0) < need : !places(g, me, "monster").length) continue;
+      for (const how of ["normal", "set"] as const) {
+        if (!g.allows({ type: "attempt", id, how, player: me })) continue;
+        add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
+      }
+    } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell", id).length) {
+      add("set", id, plain(() => toSpells(g, me, id, { down: true })));
+    }
+  }
+  for (const id of mine) {
+    const { down, pos, arrived, turned, attacked } = g.thing(id)!.state;
+    if ([arrived, turned, attacked?.turn].includes(turn)) continue;
+    if (!down) {
+      if (isLink(g.face(id))) continue;
+      const to: Position = pos === "attack" ? "defence" : "attack";
+      add(`to ${to}`, id, plain(() => g.do({ type: "turn over", id, pos: to })));
+    } else if (g.allows({ type: "attempt", id, how: "flip", player: me })) {
+      add("flip", id, () => trySummon(g, me, id, "flip",
+        { type: "flip", id, pos: "attack", summon: true }));
+    }
+  }
+  for (const way of makeable(g, me)) add(way.how, way.id, () => make(g, me, way));
+  for (const use of uses(g, me)) {
+    if (usable(g, me, use)) add("activate", use.id, plain(() => activate(g, me, use)));
+  }
+  return actions;
+}
+
+function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: number): Play<Fired[]> {
+  yield* g.do({ type: "spend", what: "summon" });
+  if (need) {
+    const paid: Id[] = [];
+    for (let left = need; left > 0; left -= worth(g, paid.at(-1)!)) {
+      // The last one has to leave a place for the monster, which one in an extra zone may not.
+      const rest = controlled(g, me, "monster").filter((m) => !paid.includes(m) &&
+        (worth(g, m) < left || places(g, me, "monster", id, [...paid, m]).length > 0));
+      paid.push(...(yield* choose(g, me, "tribute", rest)));
+    }
+    yield* g.do(...paid.map((t) => ({ type: "move", id: t, to: "grave", how: "tribute" }) as const));
+  }
+  const pos = how === "set" ? "defence" : "attack";
+  const where = yield* place(g, me, "monster", id);
+  return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos, ...where });
+}
+
+interface Makeable {
+  readonly id: Id;
+  readonly how: Made;
+  /** Each of these is enough to summon it. */
+  readonly sets: readonly (readonly Id[])[];
+}
+
+/** What this player could summon from the extra deck with the monsters they have. */
+export const makeable = (g: Game, you: Player): Makeable[] =>
+  g.zone("extra", you).flatMap((id) => (g.face(id).abilities as readonly Ability[]).flatMap((a) => {
+    if (a.kind !== "made" || !g.allows({ type: "attempt", id, how: a.how, player: you })) return [];
+    const sets = a.sets({ g, self: id, you }).filter((set) => places(g, you, "monster", id, set).length > 0);
+    return sets.length ? [{ id, how: a.how, sets }] : [];
+  }));
+
+function* make(g: Game, me: Player, { id, how, sets }: Makeable, sure = false): Play<Fired[]> {
+  const options = sets.map((set) =>
+    ({ kind: "materials", label: set.map((m) => g.face(m).name).join(" + "), data: { ids: set } }));
+  const used = sets[sets.length > 1 ? (yield* pick(me, "materials", options))[0]! : 0]!;
+  const pos = how === "link" ? "attack" : yield* position(me);
+  yield* g.do(...used.map((m): Event => how === "xyz"
+    ? { type: "move", id: m, to: "material", state: { linked: id } }
+    : { type: "move", id: m, to: "grave", how: "material" }));
+  const where = yield* place(g, me, "monster", id);
+  const summon = { type: "summon", id, how, as: me, pos, ...where } as const;
+  if (!sure) return yield* trySummon(g, me, id, how, summon);
+  yield* g.do(summon);
+  return [];
+}
+
+/** Summons, after giving both players a chance to negate it. */
+function* trySummon(g: Game, player: Player, id: Id, how: How, event: Event): Play<Fired[]> {
+  if (how === "set") {
+    yield* g.do(event);
+    return [];
+  }
+  yield* g.do({ type: "attempt", id, how, player });
+  const held = yield* window(g, "summon");
+  const { negated } = g.table.attempt!;
+  yield* g.do({ type: "attempt over" });
+  if (!negated) yield* g.do(event);
+  return held;
+}
+
+// Battle ---------------------------------------------------------------------
+
+const fights = (g: Game, id: Id): boolean => {
+  const thing = g.thing(id);
+  return thing?.zone === "monster" && !thing.state.down && thing.state.pos === "attack" &&
+    thing.controller === g.table.active;
+};
+
+const foes = (g: Game): Id[] => controlled(g, other(g.table.active), "monster");
+
+const has = (g: Game, id: Id, kind: Ability["kind"]): boolean =>
+  g.face(id).abilities.some((a) => a.kind === kind);
+
+/** Everything this monster could attack, or turn its present attack to. `null` is the other player. */
+const aims = (g: Game, id: Id, again = false): (Id | null)[] => {
+  const { attacked } = g.thing(id)!.state;
+  const targets = attacked?.turn === g.table.turn ? attacked.targets : [];
+  const before = again ? targets.slice(0, -1) : targets;
+  if (before.length && (before.includes(null) || !has(g, id, "attacks all"))) return [];
+  const there: (Id | null)[] = foes(g).filter((f) => !before.includes(f));
+  if (!before.length && (!there.length || has(g, id, "direct"))) there.push(null);
+  return there.filter((target) => g.allows({ type: "attack", id, target }));
+};
+
+function* battlePhase(g: Game): Play {
+  yield* phase(g, "battle");
+  yield* window(g);
+  const me = g.table.active;
+  for (;;) {
+    const choices = controlled(g, me, "monster")
+      .filter((id) => fights(g, id))
+      .flatMap((id) => aims(g, id).map((target) => ({ id, target })));
+    if (!choices.length) break;
+    const options = choices.map(({ id, target }) => aimed(g, me, id, target));
+    const [at] = yield* pick(me, "attack", [...options, { kind: "end", label: "end battle", data: {} }]);
+    const chosen = choices[at!];
+    if (!chosen) break;
+    yield* attack(g, chosen.id, chosen.target);
+    yield* g.do({ type: "battle over" });
+    yield* window(g);
+  }
+  yield* window(g);
+}
+
+const aimed = (g: Game, me: Player, id: Id, target: Id | null): Option => ({
+  kind: "attack",
+  label: `${g.face(id).name} -> ${target === null ? "player" : card(g, target, me).label}`,
+  data: { attacker: id, target },
+});
+
+function* attack(g: Game, id: Id, target: Id | null): Play {
+  const before = foes(g);
+  yield* g.do({ type: "attack", id, target });
+  yield* window(g);
+  if (!fights(g, id)) return;
+  const now = foes(g);
+  if (now.length !== before.length || now.some((f) => !before.includes(f))) {
+    // The other side's monsters changed, so the attack is chosen again.
+    const again = aims(g, id, true);
+    const stop = { kind: "stop", label: "do not attack", data: {} };
+    const options = [...again.map((t) => aimed(g, g.table.active, id, t)), stop];
+    const [at] = yield* pick(g.table.active, "attack again", options);
+    if (at === again.length) return;
+    yield* g.do({ type: "aim", target: again[at!]! });
+  }
+  yield* damageStep(g, id);
+}
+
+function* damageStep(g: Game, id: Id): Play {
+  const { target } = g.table.battle!;
+  const there = () => fights(g, id) && (target === null || g.thing(target)?.zone === "monster");
+  yield* g.do({ type: "damage step", id, target });
+  yield* window(g, "damage");
+  if (!there()) return;
+  let held: Fired[] = [];
+  if (target !== null && g.thing(target)!.state.down) {
+    yield* g.do({ type: "flip", id: target, pos: "defence" });
+    held = yield* settle(g); // these wait until the damage is done
+  }
+  yield* window(g, "damage");
+  if (there()) {
+    yield* window(g, "calculation");
+    if (there()) yield* fight(g, id, target);
+  }
+  yield* window(g, "damage", held);
+  const lost = g.all("monster").filter((m) => g.thing(m)!.state.doomed);
+  if (lost.length) yield* g.do({ type: "destroy all", ids: lost, battle: true });
+  const saved = lost.filter((m) => g.thing(m));
+  yield* g.do(...saved.map((m) => ({ type: "doom", id: m, saved: true }) as const));
+  yield* window(g, "damage");
+}
+
+function* fight(g: Game, id: Id, target: Id | null): Play {
+  const me = g.table.active;
+  const foe = other(me);
+  const mine = g.face(id).atk ?? 0;
+  const events: Event[] = [];
+  const hurt = (player: Player, amount: number, source: Id) =>
+    events.push({ type: "damage", player, amount, source, battle: true });
+  const beat = (loser: Id) => {
+    if (g.allows({ type: "destroy", id: loser, battle: true })) events.push({ type: "doom", id: loser });
+  };
+  if (target === null) hurt(foe, mine, id);
+  else {
+    const defends = g.thing(target)!.state.pos === "defence";
+    const theirs = (defends ? g.face(target).def : g.face(target).atk) ?? 0;
+    if (mine > theirs) {
+      beat(target);
+      if (!defends) hurt(foe, mine - theirs, id);
+    } else if (theirs > mine) {
+      if (!defends) beat(id);
+      hurt(me, theirs - mine, target);
+    } else if (!defends && mine > 0) {
+      beat(id);
+      beat(target);
+    }
+  }
+  yield* g.do(...events, { type: "fought" });
+}

@@ -8,3 +8,4 @@ states the context, the decision, what was rejected, and what it costs.
 | [0001](0001-task-scoped-label-spaces.md) | Labels are scoped to one task | proposed |
 | [0002](0002-augmentation-is-training-only.md) | Augmentation is training-only | proposed |
 | [0003](0003-label-source-registry.md) | External label sources are governed by a registry | proposed |
+| [0005](0005-card-programs-on-a-card-free-core.md) | Each card is a small program on a core that knows no card | proposed (trial) |

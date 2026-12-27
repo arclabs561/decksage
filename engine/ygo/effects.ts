@@ -1,0 +1,515 @@
+// What cards are written with: common abilities, things to target, and verbs.
+// A card program needs only this file. Every verb proposes events; none of them
+// touches the board, so other cards always get their say.
+
+import { FIELD, beside, isFree, isLink, places, pointsAt } from "./board.ts";
+import { card as option, makeable, pick, place, position, toSpells, yes } from "./play.ts";
+import { controlled, inScale, isMonster, isSpell, isTrap, onField, printed, reaches } from "./rules.ts";
+import type {
+  Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
+  Replace, Scope, Static, Target, Trigger, Zone,
+} from "./types.ts";
+import { other } from "./types.ts";
+
+export { isMonster, isSpell, isTrap, onField, other, printed };
+export type { Ability, Act, Effect, Face, Id, Play, Player, Program, Scope };
+
+// Cards ----------------------------------------------------------------------
+
+/** A spell or trap that leaves once it has done its work. */
+export const once = (effect: Effect, ...rest: readonly Ability[]): Program =>
+  [{ kind: "card", effect, stays: false }, ...rest];
+
+/** A spell or trap that stays on the field. */
+export const stays = (effect: Partial<Effect>, ...rest: readonly Ability[]): Program =>
+  [{ kind: "card", effect: { run: function* () {}, ...effect }, stays: true }, ...rest];
+
+/** A spell that is put on a monster, and changes it from there. */
+export const equip = (to: Target, ...rest: readonly Ability[]): Program =>
+  equipping(to, { kind: "equip" }, rest);
+
+/** The same, for one that is destroyed if its monster stops fitting. */
+export const equipOnly = (to: Target, ...rest: readonly Ability[]): Program =>
+  equipping(to, { kind: "equip", to }, rest);
+
+/** The same, for one that starts on a monster you control. It stays if that changes hands. */
+export const equipYours = (to: Target, ...rest: readonly Ability[]): Program =>
+  equipping({ ...to, ok: (s, id) => yours(s, id) && to.ok(s, id) }, { kind: "equip", to }, rest);
+
+const equipping = (to: Target, equipped: Ability, rest: readonly Ability[]): Program =>
+  stays({
+    targets: [to],
+    run: function* (c) {
+      for (const id of target(c)) yield* link(c, id);
+    },
+  }, equipped, ...rest);
+
+// Abilities ------------------------------------------------------------------
+
+type When<K extends Event["type"]> = (s: Scope, e: EventOf<K>) => boolean;
+
+/** An effect that starts a chain when something happens. */
+export const on = <K extends Event["type"]>(
+  type: K, when: When<K>, effect: Effect, more: { optional?: boolean; zones?: Zone[] } = {},
+): Trigger => ({
+  kind: "trigger", effect, ...more, when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+});
+
+/** Something that just happens, with no chain. */
+export const then = <K extends Event["type"]>(
+  type: K, when: When<K>, run: (c: Act) => Play,
+): Trigger => ({ ...on(type, when, { run }), quiet: true });
+
+export const flip = (effect: Effect): Trigger => on("flip", (s, e) => e.id === s.self, effect);
+
+/** When this monster is Normal or Special Summoned, which its player may use. */
+export const summoned = (effect: Effect): Trigger =>
+  on("move", (s, e) => e.now === s.self && e.summon !== undefined && e.summon !== "set", effect, { optional: true });
+
+/** When this card goes from the field to the graveyard. */
+export const sentToGrave = (effect: Effect, optional = false): Trigger =>
+  on("move", (s, e) => e.now === s.self && e.to === "grave" && onField(e.from), effect,
+    { optional, zones: ["grave"] });
+
+export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid => ({
+  kind: "forbid",
+  when: (s, e) => e.type === type && when(s, e as EventOf<K>) && (!("id" in e) || reaches(s.g, s.self, e.id)),
+});
+
+/** Has something else happen in place of an event. */
+export const instead = <K extends Event["type"]>(
+  type: K, when: When<K>, events: (s: Scope, e: EventOf<K>) => Play<readonly Event[]>,
+  more: { zones?: Zone[] } = {},
+): Replace => ({
+  kind: "replace",
+  ...more,
+  when: (s, e) => e.type === type && when(s, e as EventOf<K>),
+  instead: (s, e) => events(s, e as EventOf<K>),
+});
+
+/** Changes what cards on the field are for as long as this one is there. */
+export const change = (
+  layer: string,
+  affects: (s: Scope, face: Face, id: Id) => boolean,
+  to: (s: Scope, face: Face) => Partial<Face>,
+): Static => ({
+  kind: "static",
+  layer,
+  affects: (s, id, face) => {
+    const thing = s.g.thing(id)!;
+    return onField(thing.zone) && !thing.state.down && reaches(s.g, s.self, id, face) && affects(s, face, id);
+  },
+  change: (s, face) => ({ ...face, ...to(s, face) }),
+});
+
+/** Has this monster go by another name, on the field and in the graveyard. */
+export const called = (name: string): Static => ({
+  kind: "static", layer: "name", zones: ["monster", "grave"],
+  affects: (s, id) => id === s.self,
+  change: (_, face) => ({ ...face, name }),
+});
+
+/** What a card can still do while it is negated, though it does nothing. */
+const USED: readonly Ability["kind"][] = ["card", "use", "equip"];
+
+/** Takes away what these cards do. What they activate still can be, for nothing. */
+export const negates = (affects: (s: Scope, face: Face, id: Id) => boolean): Static =>
+  change("negate", affects, (_, face) => ({
+    negated: true,
+    abilities: face.abilities.filter((a) =>
+      a.kind === "trigger" ? !a.quiet : USED.includes(a.kind)),
+  }));
+
+/** Gives these cards another ability. */
+export const grants = (affects: (s: Scope, face: Face, id: Id) => boolean, ability: Ability): Static =>
+  change("adjust", affects, (_, face) => ({ abilities: [...face.abilities, ability] }));
+
+export const linked = (s: Scope): Id | undefined => s.g.known(s.self).state.linked;
+
+export const takesControl: Static =
+  change("control", (s, _, id) => id === linked(s), (s) => ({ claimed: s.you }));
+
+/** What a monster has if it can be put on another as an Equip Spell, and changes it from there. */
+export const whileEquipped = (to: (s: Scope, face: Face) => Partial<Face>): readonly Ability[] => [
+  { kind: "equip", zones: ["spell"] },
+  { ...change("adjust", (s, _, id) => id === linked(s), to), zones: ["spell"] },
+];
+
+/** Destroys this card once an effect that targets it has resolved, or after damage if that is still to come. */
+export const destroyedIfTargeted: Trigger = then("fade",
+  (s, e) => s.g.known(e.id).state.item!.targets.flat().includes(s.self),
+  function* (c) {
+    const { battle, moment } = c.g.table;
+    const waits = battle && !battle.fought && moment !== "open";
+    if (waits) yield* until(c, "battle", then("fought", () => true, (d) => destroy(d, [d.self])));
+    else yield* destroy(c, [c.self]);
+  });
+
+// Summons from the extra deck -------------------------------------------------
+
+const subsets = (ids: readonly Id[]): Id[][] =>
+  ids.reduce<Id[][]>((all, id) => [...all, ...all.map((set) => [...set, id])], [[]]);
+
+const made = (
+  how: Made, fits: (s: Scope, set: readonly Id[], size: number) => boolean,
+): Ability => ({
+  kind: "made",
+  how,
+  sets: (s) => {
+    const { level, arrows } = printed(s.g, s.self);
+    const ready = field(s, s.you).filter((id) => faceUp(s, id));
+    return subsets(ready).filter((set) => fits(s, set, level ?? arrows!.length));
+  },
+});
+
+/** A monster's level. An Xyz Monster has a rank, which is no level at all. */
+const levelOf = (s: Scope, id: Id): number | null => {
+  const { kinds, level } = s.g.face(id);
+  return kinds.includes("Xyz") ? null : level;
+};
+
+/** One Tuner and one or more others, whose levels add up to this monster's. */
+export const synchro = (tuner: Test = () => true, others: Test = () => true): Ability =>
+  made("synchro", (s, set, level) => {
+    const isTuner = (id: Id) => s.g.face(id).kinds.includes("Tuner");
+    return set.length > 1 && set.every((id) => levelOf(s, id) !== null) && set.filter(isTuner).length === 1 &&
+      set.every((id) => (isTuner(id) ? tuner : others)(s, s.g.face(id), id)) &&
+      set.reduce((sum, id) => sum + levelOf(s, id)!, 0) === level;
+  });
+
+/** Whether you could summon this way now. */
+export const couldMake = (s: Scope, how: Made): boolean =>
+  makeable(s.g, s.you).some((way) => way.how === how);
+
+/** So many monsters whose level is this monster's rank. */
+export const xyz = (count: number): Ability =>
+  made("xyz", (s, set, rank) => set.length === count && set.every((id) => levelOf(s, id) === rank));
+
+/** At least so many monsters. One with links can count as one, or as all of its links. */
+export const linkWith = (
+  least: number, each: Test = () => true, all: (s: Scope, set: readonly Id[]) => boolean = () => true,
+): Ability =>
+  made("link", (s, set, links) => {
+    if (set.length < least || !set.every((id) => each(s, s.g.face(id), id)) || !all(s, set)) return false;
+    const sums = set.reduce<number[]>((so, id) => {
+      const worth = new Set([1, s.g.face(id).arrows?.length || 1]);
+      return so.flatMap((sum) => [...worth].map((n) => sum + n));
+    }, [0]);
+    return sums.includes(links);
+  });
+
+// Targets --------------------------------------------------------------------
+
+type Test = (s: Scope, face: Face, id: Id) => boolean;
+const at = (zone: Zone) => (test: Test = () => true): Target =>
+  ({ zone, ok: (s, id) => test(s, s.g.face(id), id) });
+export const monster = at("monster");
+export const spellOrTrap = at("spell");
+export const cardInGrave = at("grave");
+export const inGrave = (test: Test): Target => cardInGrave((s, f, id) => isMonster(f) && test(s, f, id));
+
+export const yours = (s: Scope, id: Id): boolean => s.g.thing(id)?.controller === s.you;
+export const faceUp = (s: Scope, id: Id): boolean => !s.g.thing(id)?.state.down;
+
+export const specialSummoned = (s: Scope, id: Id): boolean => {
+  const how = s.g.thing(id)?.state.came?.how;
+  return how !== undefined && !["normal", "set", "flip"].includes(how);
+};
+/** Whether a card belongs to a group of cards that share a word in their names. */
+export const named = (face: Face, word: string): boolean =>
+  [face.name, ...(face.treatedAs ?? [])].some((name) => name.includes(word));
+
+/** A card in either player's Pendulum Zone. */
+export const pendulum = (test: Test = () => true): Target =>
+  spellOrTrap((s, f, id) => inScale(s.g.thing(id)!) && test(s, f, id));
+
+/** An effect's targets, without those that are no longer legal. */
+export const target = (c: Act, which = 0): readonly Id[] => c.targets[which] ?? [];
+
+// Costs ----------------------------------------------------------------------
+
+type Cost = NonNullable<Effect["cost"]>;
+export const payLife = (amount: (life: number) => number): Cost => ({
+  can: (s) => s.g.table.life[s.you] >= amount(s.g.table.life[s.you]),
+  *pay(s) {
+    yield* s.g.do({ type: "life", player: s.you, change: -amount(s.g.table.life[s.you]) });
+  },
+});
+export const discardThis: Cost = {
+  can: (s) => s.g.thing(s.self)?.zone === "hand",
+  *pay(s) {
+    yield* s.g.do({ type: "move", id: s.self, to: "grave", how: "discard" });
+  },
+};
+
+/** Discards one card of your choice. */
+export const discardOne: Cost = {
+  can: (s) => s.g.zone("hand", s.you).length > 0,
+  *pay(s) {
+    for (const id of yield* choose(s, "discard", s.g.zone("hand", s.you))) {
+      yield* s.g.do({ type: "move", id, to: "grave", how: "discard" });
+    }
+  },
+};
+
+export const banishThis: Cost = {
+  can: (s) => s.g.thing(s.self) !== undefined,
+  *pay(s) {
+    yield* s.g.do({ type: "move", id: s.self, to: "banished" });
+  },
+};
+
+/** Tributes one of your monsters, which can be this one. */
+export const tribute = (test: Test): Cost => {
+  const there = (s: Scope) => field(s, s.you).filter((id) => test(s, s.g.face(id), id));
+  return {
+    can: (s) => there(s).length > 0,
+    *pay(s) {
+      for (const id of yield* choose(s, "tribute", there(s))) {
+        yield* s.g.do({ type: "move", id, to: "grave", how: "tribute" });
+      }
+    },
+  };
+};
+
+// Verbs ----------------------------------------------------------------------
+
+export const field = (s: Scope, player: Player, zone: "monster" | "spell" = "monster"): Id[] =>
+  controlled(s.g, player, zone);
+export const grave = (s: Scope, player: Player): readonly Id[] => s.g.zone("grave", player);
+
+export const mainPhase = (s: Scope): boolean => s.g.table.phase.startsWith("main");
+export const yourTurn = (s: Scope): boolean => s.g.table.active === s.you;
+/** Whether this card came to where it is on an earlier turn. */
+export const waited = (s: Scope): boolean => s.g.known(s.self).state.arrived! < s.g.table.turn;
+
+/** Up to when damage is worked out, for effects that change ATK or DEF. Use with `during` "damage". */
+export const beforeDamage = (s: Scope): boolean => !s.g.table.battle?.fought;
+
+/** What has happened since players could last respond, for texts that begin with "If". */
+export const justNow = <K extends Event["type"]>(s: Scope, type: K, when: When<K>): boolean =>
+  s.g.table.recent.some((e) => e.type === type && when(s, e as EventOf<K>));
+/** Who had a card, even if it has gone. */
+export const whose = (s: Scope, id: Id): Player => s.g.known(id).controller;
+/** Whether a card moved because of the other player: by their card's effect, or in battle. */
+export const theirDoing = (s: Scope, e: EventOf<"move">): boolean => {
+  const { cause } = s.g.table;
+  return e.battle === true || (cause !== null && cause.player !== s.you);
+};
+/** What to `spend` for a text that is not activated but works once a turn, by its card's name. */
+export const onceKey = (s: Scope, what: string): string => `${s.you} ${printed(s.g, s.self).name} ${what}`;
+/** Whether a card effect is destroying this, and not a battle or a rule. */
+export const byEffect = (s: Scope, e: { battle?: boolean }): boolean => !e.battle && s.g.table.cause !== null;
+/** Whether this card was in the field zone before it moved. */
+export const wasField = (s: Scope, e: EventOf<"move">): boolean =>
+  e.from === "spell" && s.g.known(e.id).state.place === FIELD;
+/** Whether damage is about to be worked out for an attack on such a monster of yours. */
+export const defending = (s: Scope, e: EventOf<"moment">, test: Test): boolean => {
+  const id = s.g.table.battle?.target;
+  return e.name === "calculation" && typeof id === "number" && yours(s, id) && test(s, s.g.face(id), id);
+};
+/** Whether these two are fighting each other. */
+export const fighting = (s: Scope, a: Id, b: Id): boolean => {
+  const { attacker, target: against } = s.g.table.battle ?? {};
+  return (a === attacker && b === against) || (b === attacker && a === against);
+};
+/** Whether a card can be Special Summoned, and there is room for it. */
+export const canSummon = (s: Scope, id: Id, pos: Position = "attack"): boolean =>
+  s.g.allows({ type: "summon", id, how: "special", as: s.you, pos });
+/** Your free places that this monster points at. */
+export const pointedPlaces = (s: Scope): number[] =>
+  faceUp(s, s.self) ? pointsAt(s.g, s.self, s.you).filter((at) => isFree(s.g, s.you, "monster", at)) : [];
+/** The free places next to a card. */
+export const nextTo = (s: Scope, id: Id): number[] => (s.g.thing(id) ? beside(s.g, id) : []);
+/** Your monster place in the same column as this card, if it is free. */
+export const sameColumn = (s: Scope): number[] => {
+  const { place: at } = s.g.known(s.self).state;
+  return at !== undefined && isFree(s.g, s.you, "monster", at) ? [at] : [];
+};
+/** Whether a monster's position can be changed. A Link Monster's never can. */
+export const canTurn = (s: Scope, id: Id): boolean => !isLink(s.g.face(id));
+/** Whether nothing in a battle's damage step is going on. */
+export const outsideDamage = (s: Scope): boolean => !["damage", "calculation"].includes(s.g.table.moment);
+
+/** The chain link this card answers, if it is a spell or trap being activated. */
+export const cardActivated = (s: Scope): Id | undefined => {
+  const item = (id: Id) => s.g.thing(id)!.state.item!;
+  const below = s.g.all("chain").findLast((id) => item(id).source !== s.self);
+  return below !== undefined && item(below).card ? below : undefined;
+};
+
+export function* destroy(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do({ type: "destroy all", ids });
+}
+
+export function* banish(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "banished" }) as const));
+}
+
+/** Sends cards to the graveyard without destroying them, and says whether any went. */
+export function* sendToGrave(s: Scope, ids: readonly Id[]): Play<boolean> {
+  return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "grave" }) as const))).length > 0;
+}
+
+export function* toHand(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "hand" }) as const));
+}
+
+/** Returns cards to the extra deck, and says whether any went. */
+export function* toExtra(s: Scope, ids: readonly Id[]): Play<boolean> {
+  return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "extra" }) as const))).length > 0;
+}
+
+export function* draw(s: Scope, count = 1): Play {
+  for (let i = 0; i < count; i++) yield* s.g.do({ type: "draw", player: s.you });
+}
+
+/** Counts one more on a card for this one, and returns how many that makes. */
+export function* mark(s: Scope, id: Id): Play<number> {
+  yield* s.g.do({ type: "mark", id, by: s.self });
+  return s.g.thing(id)?.state.marks?.[s.self] ?? 0;
+}
+
+export function* winDuel(s: Scope): Play {
+  yield* s.g.do({ type: "lose", player: other(s.you), reason: printed(s.g, s.self).name });
+}
+
+/** Negates a link of the chain and destroys its card. */
+export function* negateAndDestroy(s: Scope, chainLink: Id): Play {
+  const { source } = s.g.thing(chainLink)!.state.item!;
+  yield* s.g.do({ type: "negate", link: chainLink });
+  yield* destroy(s, [source]);
+}
+
+/** Negates the summon being tried and destroys the monster. */
+export function* negateSummon(s: Scope): Play {
+  const { id } = s.g.table.attempt!;
+  yield* s.g.do({ type: "negate summon" }, { type: "move", id, to: "grave", how: "destroy" });
+}
+
+export function* gainLife(s: Scope, player: Player, change: number): Play {
+  yield* s.g.do({ type: "life", player, change });
+}
+
+export function* turnUp(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) =>
+    ({ type: "flip", id, pos: s.g.thing(id)!.state.pos ?? "defence" }) as const));
+}
+
+export function* discardAtRandom(s: Scope, player: Player): Play {
+  const hand = s.g.zone("hand", player);
+  if (!hand.length) return;
+  const [done] = yield* s.g.do({ type: "chance", below: hand.length });
+  const id = hand[done?.type === "chance" ? done.result! : 0]!;
+  yield* s.g.do({ type: "move", id, to: "grave", how: "discard" });
+}
+
+/** Puts a card under an Xyz Monster. */
+export function* attach(s: Scope, id: Id, to: Id): Play {
+  yield* s.g.do({ type: "move", id, to: "material", state: { linked: to } });
+}
+
+/** Turns a monster from attack to defence or back. Face-down ones go to attack. */
+export function* changePosition(s: Scope, ids: readonly Id[]): Play {
+  yield* s.g.do(...ids.map((id) => {
+    const { down, pos } = s.g.thing(id)!.state;
+    return down
+      ? ({ type: "flip", id, pos: "attack" } as const)
+      : ({ type: "turn over", id, pos: pos === "attack" ? "defence" : "attack", effect: true } as const);
+  }));
+}
+
+/**
+ * Summons by an effect, and returns what the monster is now. Its player picks a
+ * position if none is given, and one of the places if some are.
+ */
+export function* summon(
+  s: Scope, id: Id, given?: Position, as = s.you, how: How = "special", to?: readonly number[],
+): Play<Id | undefined> {
+  const pos = given ?? (isLink(printed(s.g, id)) ? "attack" : yield* position(as));
+  const where = yield* place(s.g, as, "monster", id, to);
+  const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where });
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+/** Moves a card to a place next to it, which its player picks, and perhaps makes it another kind of spell. */
+export function* shift(s: Scope, id: Id, as?: readonly string[]): Play {
+  const free = nextTo(s, id);
+  if (!free.length) return;
+  const at = (yield* place(s.g, s.you, s.g.thing(id)!.zone as "monster" | "spell", id, free)).place!;
+  yield* s.g.do({ type: "shift", id, place: at, ...(as ? { as } : {}) });
+}
+
+export function* link(s: Scope, to: Id): Play {
+  yield* s.g.do({ type: "link", id: s.self, to });
+}
+
+/** Whether there is a free place among your spells and traps. */
+export const spellRoom = (s: Scope): boolean => places(s.g, s.you, "spell").length > 0;
+
+/** Puts this monster on another as an Equip Spell. It is lost if either has gone, or there is no room. */
+export function* equipThis(s: Scope, to: Id | undefined): Play {
+  if (!s.g.thing(s.self)) return;
+  if (to === undefined || !spellRoom(s)) return void (yield* sendToGrave(s, [s.self]));
+  const state = { as: ["Spell", "Equip"], live: true, linked: to, ...(yield* place(s.g, s.you, "spell", s.self)) };
+  yield* s.g.do({ type: "move", id: s.self, to: "spell", as: s.you, state });
+}
+
+export const shuffleDeck = (s: Scope): Play<unknown> =>
+  s.g.do({ type: "shuffle", zone: "deck", player: s.you });
+
+/** Whether your deck has such a card. */
+export const inDeck = (s: Scope, test: (face: Face) => boolean): boolean =>
+  s.g.zone("deck", s.you).some((id) => test(s.g.face(id)));
+
+/** Takes a card from the deck to the hand, or somewhere else you pick, and shuffles. */
+export function* search(
+  s: Scope, test: (face: Face) => boolean, to: readonly ("hand" | "grave")[] = ["hand"],
+): Play<Id | undefined> {
+  const found = s.g.zone("deck", s.you).filter((id) => test(s.g.face(id)));
+  const [id] = yield* choose(s, "add to hand", found);
+  if (id === undefined) return undefined;
+  const options = to.map((zone) => ({ kind: "to", label: zone, data: {} }));
+  const where = to[to.length > 1 ? (yield* pick(s.you, "where", options))[0]! : 0]!;
+  const done = yield* s.g.do({ type: "move", id, to: where });
+  yield* shuffleDeck(s);
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+const settable = (s: Scope, test: (face: Face) => boolean): Id[] =>
+  s.g.zone("deck", s.you).filter((id) => {
+    const face = s.g.face(id);
+    return !isMonster(face) && test(face) && places(s.g, s.you, "spell", id).length > 0;
+  });
+
+/** Whether your deck has such a spell or trap, and there is room to set it. */
+export const canSetFromDeck = (s: Scope, test: (face: Face) => boolean): boolean =>
+  settable(s, test).length > 0;
+
+/** Sets a spell or trap from the deck, and shuffles. */
+export function* setFromDeck(s: Scope, test: (face: Face) => boolean): Play {
+  for (const id of yield* choose(s, "set", settable(s, test))) {
+    yield* toSpells(s.g, s.you, id, { down: true });
+    yield* shuffleDeck(s);
+  }
+}
+
+/** Adds an ability that lasts for a while, whatever happens to this card. */
+export function* until(
+  s: Scope, end: "turn" | "next turn" | "battle" | "game", ability: Static | Forbid | Replace | Trigger,
+): Play {
+  const at = end === "next turn" ? `turn ${s.g.table.turn + 1}` : end;
+  yield* s.g.do({ type: "lasting", effect: { ability, source: s.self, you: s.you, until: at } });
+}
+
+export const may = (s: Scope, label: string): Play<boolean> => yes(s.you, label);
+
+/** Has a player pick some of these cards, and returns them in the order picked. */
+export function* choose(
+  s: Scope, kind: string, ids: readonly Id[], least = 1, most = least, player = s.you,
+): Play<Id[]> {
+  if (ids.length <= least) return [...ids];
+  const options = ids.map((id) => option(s.g, id, player));
+  const picked = yield { player, kind, options, least, most: Math.min(most, ids.length) };
+  return picked.map((i) => ids[i]!);
+}

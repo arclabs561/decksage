@@ -139,6 +139,29 @@ jobs:
           working-directory: src/backend
           args: --timeout=5m ./...
 
+  engine:
+    name: Card engine (TypeScript)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Type check
+        run: npx --yes -p typescript@6.0.3 tsc -p engine
+
+      - name: Run engine tests
+        # The test against the owner's private card facts skips here.
+        run: node --test 'engine/test/*.test.ts'
+
   test-fast:
     name: Tests (Fast)
     runs-on: ubuntu-latest

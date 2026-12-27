@@ -27,6 +27,7 @@ class Game(StrEnum):
     MAGIC = "magic"
     POKEMON = "pokemon"
     YUGIOH = "yugioh"
+    FORCE_OF_WILL = "force_of_will"
 
 
 class SimStatus(StrEnum):

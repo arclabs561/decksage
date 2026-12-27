@@ -32,7 +32,8 @@ def test_every_game_resolves_to_an_adapter() -> None:
         assert caps.engine
 
 
-def test_unavailable_adapters_refuse_with_a_reason() -> None:
+def test_unavailable_adapters_refuse_with_a_reason(monkeypatch) -> None:
+    monkeypatch.delenv("DECKSAGE_YGOPRO_DIR", raising=False)
     sim = for_game(Game.YUGIOH)
     try:
         sim.batch(deck(Game.YUGIOH), deck(Game.YUGIOH), games=1)
@@ -70,3 +71,4 @@ def test_capabilities_declare_licensing_and_addressing() -> None:
     assert caps[Game.MAGIC].addressable_by == "name"
     assert caps[Game.YUGIOH].licensed_for_service is False
     assert caps[Game.POKEMON].addressable_by == "card_id"
+    assert caps[Game.FORCE_OF_WILL].licensed_for_service is False
