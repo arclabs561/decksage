@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/static/search.css">
     <link rel="stylesheet" href="/static/retro.css">
 </head>
-<body class="retro">
+<body>
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="container">
         <header class="ds-masthead">
@@ -20,7 +20,7 @@
             <p class="ds-wordmark">Deck<span>Sage</span></p>
             <span class="retro-speech" aria-hidden="true">Ask the Sage!</span>
             <p class="ds-scope">Magic &middot; Pok&eacute;mon &middot; Yu-Gi-Oh!</p>
-            <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="true">Modern</button>
+            <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false">2000s</button>
         </header>
         <div class="retro-ticker" aria-hidden="true"><span>&#9733; Welcome to DeckSage &#9733; 25,892 Magic cards &#9733; 4,384 Pok&eacute;mon &#9733; 14,156 Yu-Gi-Oh! &#9733; Best viewed at 1024&times;768 &#9733;</span></div>
         <section class="ds-hero">
@@ -3191,7 +3191,9 @@
                 themeToggle.setAttribute('aria-pressed', String(retro));
             }
         }
-        applyTheme(localStorage.getItem('decksage_theme') || 'retro');
+        // The modern layer is the default; the 2000s skin is one click away and
+        // its own choice, when made, is remembered.
+        applyTheme(localStorage.getItem('decksage_theme') || 'modern');
         themeToggle?.addEventListener('click', () => {
             const next = document.body.classList.contains('retro') ? 'modern' : 'retro';
             localStorage.setItem('decksage_theme', next);

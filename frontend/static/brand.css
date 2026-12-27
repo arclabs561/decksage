@@ -411,7 +411,7 @@ body::before {
   appearance: none;
   text-decoration: none !important;
   background: transparent;
-  border: 1px solid #2A3654;
+  border: 0;
   color: var(--ds-cream-soft);
   font-family: var(--ds-text);
   font-size: 13px;
@@ -435,7 +435,7 @@ body::before {
   margin-top: 14px;
   padding: 18px;
   background: var(--ds-deep);
-  border: 1px solid #222E4A !important;
+  border: 0 !important;
   border-radius: var(--ds-r) !important;
   max-width: 760px;
 }
@@ -661,7 +661,7 @@ body::before {
 
 .ds-starter {
   appearance: none;
-  border: 1px solid #2A3654;
+  border: 0;
   background: transparent;
   color: var(--ds-cream);
   font-family: var(--ds-text);
@@ -1116,7 +1116,7 @@ textarea.deck-input {
 /* saved decks is a quiet disclosure, not a white bar */
 .saved-decks-panel {
   background: transparent !important;
-  border: 1px solid var(--ds-line) !important;
+  border: 0 !important;
   border-radius: var(--ds-radius) !important;
   margin-top: 22px !important;
 }
