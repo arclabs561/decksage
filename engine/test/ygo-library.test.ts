@@ -14,25 +14,35 @@ import { monster, randomGame, spell } from "./ygo-table.ts";
 
 const written = "Draw a card.";
 const programs: Programs = {
-  programs: { Drawer: [], Changed: [], Half: [], Gone: [] },
-  writtenFor: Object.fromEntries(["Drawer", "Changed", "Half", "Gone"].map((n) => [n, fingerprint(written)])),
-  unfinished: { Half: "Fusion Summon" },
+  programs: { Drawer: [], Changed: [], Gone: [] },
+  writtenFor: Object.fromEntries(["Drawer", "Changed", "Gone"].map((n) => [n, fingerprint(written)])),
 };
 const rows: Row[] = [
   { ...spell("Drawer"), text: "Draw  a card.\n" },
   { ...spell("Changed"), text: "Draw two cards." },
-  { ...spell("Half"), text: written },
   { ...spell("Unwritten"), text: written },
   { ...monster("Plain", 4, 1000, 1000, "Normal"), text: "It likes cards." },
   { ...monster("Scales", 4, 1000, 1000, "Normal", "Pendulum"), text: "It likes scales." },
+  { ...monster("Busy Scales", 4, 1000, 1000, "Normal", "Pendulum"), text: "[ Pendulum Effect ] Draw a card.\n\n[ Monster Effect ] It likes scales." },
+  { ...monster("Both", 6, 2000, 1000, "Fusion"), text: '"Plain" + "Scales" + "Plain"\r\n\r\n(This card is always treated as an "Apple" card.)' },
+  { ...monster("Extra Words", 6, 2000, 1000, "Fusion"), text: '"Plain" + "Scales"\nMust be Fusion Summoned.' },
+  { ...monster("Lost Half", 6, 2000, 1000, "Fusion"), text: '"Plain" + "Nobody"' },
+  { ...monster("Any Two", 6, 2000, 1000, "Fusion"), text: "2 Normal Monsters" },
+  { ...monster("Half Named", 6, 2000, 1000, "Fusion"), text: '"Plain" + 1 EARTH monster' },
 ];
 
 test("only cards whose program was written for today's text can be played", () => {
   const { library, review } = join(rows, programs);
-  assert.deepEqual([...library].filter(([, e]) => e.program).map(([name]) => name), ["Drawer", "Plain"]);
+  assert.deepEqual([...library].filter(([, e]) => e.program).map(([name]) => name), ["Drawer", "Plain", "Scales", "Both"]);
   assert.deepEqual(review, ["Changed", "Gone"]);
-  const deck: Setup = { main: ["Drawer", "Plain", "Changed", "Half", "Unwritten", "Scales"], extra: [] };
-  assert.throws(() => newGame({ library, decks: [deck, deck], seed: 1 }), /Changed; Half; Scales; Unwritten/);
+  const deck: Setup = { main: ["Drawer", "Plain", "Changed", "Unwritten", "Scales"], extra: ["Both", "Lost Half"] };
+  assert.throws(() => newGame({ library, decks: [deck, deck], seed: 1 }), /for: Changed; Lost Half; Unwritten$/);
+});
+
+test("a Fusion Monster knows its materials if it names every one", () => {
+  const { library } = join(rows, programs);
+  assert.deepEqual(["Both", "Extra Words", "Any Two", "Half Named"].map((n) => library.get(n)!.facts.materials),
+    [["Plain", "Scales", "Plain"], ["Plain", "Scales"], undefined, undefined]);
 });
 
 test("a card knows the names its text mentions", () => {
@@ -45,7 +55,7 @@ test("our programs fit the real cards, and duels with them end", { skip: !path &
   const real = JSON.parse(readFileSync(path!, "utf8")) as Row[];
   const { library, review } = join(real);
   assert.deepEqual(review, []);
-  const ready = Object.keys(OURS.programs).filter((name) => !(name in OURS.unfinished));
+  const ready = Object.keys(OURS.programs);
   assert.deepEqual(ready.filter((name) => !library.get(name)?.program), []);
   const plain = [...library].filter(([, e]) => e.program?.length === 0 && !isExtra(e.facts)).map(([name]) => name);
   const main = ready.filter((name) => !isExtra(library.get(name)!.facts));
@@ -54,13 +64,6 @@ test("our programs fit the real cards, and duels with them end", { skip: !path &
     const others = Array.from({ length: 60 - main.length }, (_, i) => plain[(seed * 97 + i * 31) % plain.length]!);
     assert.ok(randomGame(library, { main: [...main, ...others], extra }, seed).session.result);
   }
-});
-
-test("no two playable scales would allow a Pendulum Summon, which is not built", { skip: !path && "no card database" }, () => {
-  const { library } = join(JSON.parse(readFileSync(path!, "utf8")) as Row[]);
-  const scales = [...library.values()].flatMap(({ facts, program }) => (program && facts.scale !== undefined ? [facts.scale] : []));
-  assert.ok(scales.length > 0);
-  assert.ok(Math.max(...scales) - Math.min(...scales) < 2);
 });
 
 test("a card belongs to the groups that its text says it always does", () => {

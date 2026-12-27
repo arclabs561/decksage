@@ -94,7 +94,8 @@ export function rulebook(library: Library): Rulebook {
         case "summon":
           return !g.thing(e.id) || !places(g, e.as, "monster", e.id).length ||
             (e.pos === "defence" && isLink(printed(g, e.id))) ||
-            (g.thing(e.id)!.zone !== "extra" && !g.thing(e.id)!.state.proper && isExtra(printed(g, e.id)));
+            ((g.thing(e.id)!.zone !== "extra" || g.thing(e.id)!.state.up === true) &&
+              !g.thing(e.id)!.state.proper && isExtra(printed(g, e.id)));
         case "flip":
         case "open":
           return !g.thing(e.id)?.state.down;
@@ -158,7 +159,7 @@ export function rulebook(library: Library): Rulebook {
           const to = up || back ? "extra" : e.to;
           const from = zone as Zone;
           const controller = e.as ?? g.thing(e.id)!.owner;
-          const made = e.summon === "synchro" || e.summon === "xyz" || e.summon === "link";
+          const made = ["synchro", "xyz", "link", "fusion"].includes(e.summon ?? "");
           const state: State = {
             arrived: g.table.turn,
             ...(up ? { up } : {}),
@@ -212,8 +213,10 @@ export function rulebook(library: Library): Rulebook {
       damage: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, -e.amount) }) },
       life: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, e.change) }) },
       attempt: {
-        commit: (w, e) =>
-          w.table({ attempt: { id: e.id, how: e.how, player: e.player, negated: false } }),
+        commit: (w, e, g) => {
+          const ids = [...(g.table.attempt?.ids ?? []), e.id];
+          w.table({ attempt: { ids, how: e.how, player: e.player, negated: false } });
+        },
       },
       "negate summon": {
         commit: (w, _, g) => w.table({ attempt: { ...g.table.attempt!, negated: true } }),

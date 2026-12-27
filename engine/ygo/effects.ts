@@ -3,7 +3,7 @@
 // touches the board, so other cards always get their say.
 
 import { FIELD, beside, isFree, isLink, places, pointsAt } from "./board.ts";
-import { card as option, makeable, pick, place, position, toSpells, yes } from "./play.ts";
+import { card as option, fusable, make, makeable, pick, place, position, toSpells, yes } from "./play.ts";
 import { controlled, inScale, isMonster, isSpell, isTrap, onField, printed, reaches } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Made, Play, Player, Position, Program,
@@ -129,6 +129,11 @@ export const linked = (s: Scope): Id | undefined => s.g.known(s.self).state.link
 export const takesControl: Static =
   change("control", (s, _, id) => id === linked(s), (s) => ({ claimed: s.you }));
 
+/** Has the other player discard a random card when this hits them directly. */
+export const robs: Trigger = on("damage",
+  (s, e) => e.source === s.self && e.battle === true && e.player !== s.you && s.g.table.battle?.target === null,
+  { run: (c) => discardAtRandom(c, other(c.you)) });
+
 /** What a monster has if it can be put on another as an Equip Spell, and changes it from there. */
 export const whileEquipped = (to: (s: Scope, face: Face) => Partial<Face>): readonly Ability[] => [
   { kind: "equip", zones: ["spell"] },
@@ -156,9 +161,9 @@ const made = (
   kind: "made",
   how,
   sets: (s) => {
-    const { level, arrows } = printed(s.g, s.self);
+    const { level, arrows, kinds } = printed(s.g, s.self);
     const ready = field(s, s.you).filter((id) => faceUp(s, id));
-    return subsets(ready).filter((set) => fits(s, set, level ?? arrows!.length));
+    return subsets(ready).filter((set) => fits(s, set, kinds.includes("Link") ? arrows!.length : level!));
   },
 });
 
@@ -180,6 +185,17 @@ export const synchro = (tuner: Test = () => true, others: Test = () => true): Ab
 /** Whether you could summon this way now. */
 export const couldMake = (s: Scope, how: Made): boolean =>
   makeable(s.g, s.you).some((way) => way.how === how);
+
+/** Whether you have the materials for a Fusion Monster in your hand and on your field. */
+export const canFuse = (s: Scope): boolean => fusable(s.g, s.you).length > 0;
+
+/** Fusion Summons a monster of your choice from the monsters in your hand and on your field. */
+export function* fuse(s: Scope): Play {
+  const ways = fusable(s.g, s.you);
+  for (const id of yield* choose(s, "fusion", ways.map((way) => way.id))) {
+    yield* make(s.g, s.you, ways.find((way) => way.id === id)!, true);
+  }
+}
 
 /** So many monsters whose level is this monster's rank. */
 export const xyz = (count: number): Ability =>
@@ -381,10 +397,11 @@ export function* negateAndDestroy(s: Scope, chainLink: Id): Play {
   yield* destroy(s, [source]);
 }
 
-/** Negates the summon being tried and destroys the monster. */
+/** Negates the summon being tried and destroys every monster in it. */
 export function* negateSummon(s: Scope): Play {
-  const { id } = s.g.table.attempt!;
-  yield* s.g.do({ type: "negate summon" }, { type: "move", id, to: "grave", how: "destroy" });
+  const { ids } = s.g.table.attempt!;
+  yield* s.g.do({ type: "negate summon" },
+    ...ids.map((id) => ({ type: "move", id, to: "grave", how: "destroy" }) as const));
 }
 
 export function* gainLife(s: Scope, player: Player, change: number): Play {

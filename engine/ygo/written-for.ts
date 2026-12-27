@@ -32,4 +32,7 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Vaylantz Buster Baron": "75576cc4d42921d1",
   "Salamangreat Gazelle": "613eb52fe61050d7",
   "Cannonball Spear Shellfish": "f13786a9e8938c09",
+  "Polymerization": "8d3fb14217b788fc",
+  "Spirit Reaper": "ee53dceb877fcb16",
+  "Nightmare Horse": "7e6aa4a302d0f588",
 };

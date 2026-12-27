@@ -6,7 +6,7 @@ import {
   controlled, inScale, isMonster, isPendulum, isSpell, isTrap, onField, printed,
 } from "./rules.ts";
 import type {
-  Ability, Act, Effect, Event, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
+  Ability, Act, Effect, Event, EventOf, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
   Scope, Speed, State, Target,
 } from "./types.ts";
 import { other } from "./types.ts";
@@ -184,7 +184,7 @@ function broken(g: Game): Event[] {
   }
   for (const id of g.all("material")) {
     const { linked } = g.thing(id)!.state;
-    if (g.thing(linked!)?.zone === "monster" || linked === g.table.attempt?.id) continue;
+    if (g.thing(linked!)?.zone === "monster" || g.table.attempt?.ids.includes(linked!)) continue;
     fixes.push({ type: "move", id, to: "grave", how: "rule" });
   }
   for (const id of g.all("spell")) {
@@ -476,11 +476,13 @@ function available(g: Game, me: Player): Action[] {
       const to: Position = pos === "attack" ? "defence" : "attack";
       add(`to ${to}`, id, plain(() => g.do({ type: "turn over", id, pos: to })));
     } else if (g.allows({ type: "attempt", id, how: "flip", player: me })) {
-      add("flip", id, () => trySummon(g, me, id, "flip",
+      add("flip", id, () => trySummon(g, me, "flip",
         { type: "flip", id, pos: "attack", summon: true }));
     }
   }
   for (const way of makeable(g, me)) add(way.how, way.id, () => make(g, me, way));
+  const swing = pendulum(g, me);
+  if (swing.ready.length) add("pendulum", swing.left!, () => swingIn(g, me, swing.ready));
   for (const use of uses(g, me)) {
     if (usable(g, me, use)) add("activate", use.id, plain(() => activate(g, me, use)));
   }
@@ -501,7 +503,7 @@ function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: num
   }
   const pos = how === "set" ? "defence" : "attack";
   const where = yield* place(g, me, "monster", id);
-  return yield* trySummon(g, me, id, how, { type: "summon", id, how, as: me, pos, ...where });
+  return yield* trySummon(g, me, how, { type: "summon", id, how, as: me, pos, ...where });
 }
 
 interface Makeable {
@@ -519,7 +521,29 @@ export const makeable = (g: Game, you: Player): Makeable[] =>
     return sets.length ? [{ id, how: a.how, sets }] : [];
   }));
 
-function* make(g: Game, me: Player, { id, how, sets }: Makeable, sure = false): Play<Fired[]> {
+/** Every way to pick one of these cards for each name. */
+function matching(g: Game, names: readonly string[], from: readonly Id[]): Id[][] {
+  const nameOf = (id: Id) => (onField(g.thing(id)!.zone) && g.thing(id)!.state.down ? printed(g, id) : g.face(id)).name;
+  const sets = names.reduce<Id[][]>((all, name) =>
+    all.flatMap((set) => from.filter((id) => !set.includes(id) && nameOf(id) === name).map((id) => [...set, id])), [[]]);
+  // Two copies of one card can be picked in either order.
+  return [...new Map(sets.map((set) => [set.toSorted((a, b) => a - b).join(), set])).values()];
+}
+
+/** The Fusion Monsters this player could make from the monsters in their hand and on their field. */
+export const fusable = (g: Game, you: Player): Makeable[] => {
+  const from = [...g.zone("hand", you), ...controlled(g, you, "monster")]
+    .filter((id) => isMonster(printed(g, id)) && g.allows({ type: "move", id, to: "grave", how: "material" }));
+  return g.zone("extra", you).flatMap((id) => {
+    const { materials } = g.face(id);
+    if (!materials || !g.allows({ type: "attempt", id, how: "fusion", player: you })) return [];
+    const sets = matching(g, materials, from).filter((set) => places(g, you, "monster", id, set).length > 0);
+    return sets.length ? [{ id, how: "fusion", sets }] : [];
+  });
+};
+
+/** Summons a monster from the extra deck. If `sure`, nobody gets a chance to negate it. */
+export function* make(g: Game, me: Player, { id, how, sets }: Makeable, sure = false): Play<Fired[]> {
   const options = sets.map((set) =>
     ({ kind: "materials", label: set.map((m) => g.face(m).name).join(" + "), data: { ids: set } }));
   const used = sets[sets.length > 1 ? (yield* pick(me, "materials", options))[0]! : 0]!;
@@ -529,22 +553,81 @@ function* make(g: Game, me: Player, { id, how, sets }: Makeable, sure = false): 
     : { type: "move", id: m, to: "grave", how: "material" }));
   const where = yield* place(g, me, "monster", id);
   const summon = { type: "summon", id, how, as: me, pos, ...where } as const;
-  if (!sure) return yield* trySummon(g, me, id, how, summon);
+  if (!sure) return yield* trySummon(g, me, how, summon);
   yield* g.do(summon);
   return [];
 }
 
+/** This player's left scale, and what they could Pendulum Summon now. */
+function pendulum(g: Game, me: Player): { left?: Id; ready: Id[] } {
+  const scales = controlled(g, me, "spell")
+    .filter((id) => inScale(g.thing(id)!) && g.thing(id)!.state.live)
+    .toSorted((a, b) => g.thing(a)!.state.place! - g.thing(b)!.state.place!);
+  if (scales.length < 2 || g.table.spent.includes("pendulum")) return { ready: [] };
+  const [low, high] = scales.map((id) => g.face(id).scale!).toSorted((a, b) => a - b) as [number, number];
+  const ready = [...g.zone("hand", me), ...g.zone("extra", me).filter((id) => g.thing(id)!.state.up)].filter((id) => {
+    const face = g.face(id);
+    // An Xyz Monster has a rank and no level.
+    return isMonster(face) && !face.kinds.includes("Xyz") && face.level !== null &&
+      face.level > low && face.level < high &&
+      g.allows({ type: "attempt", id, how: "pendulum", player: me }) &&
+      g.allows({ type: "summon", id, how: "pendulum", as: me, pos: "attack" });
+  });
+  return { left: scales[0]!, ready };
+}
+
+/** Summons any number of these at once. */
+function* swingIn(g: Game, me: Player, ready: readonly Id[]): Play<Fired[]> {
+  yield* g.do({ type: "spend", what: "pendulum" });
+  const isBack = (id: Id) => g.thing(id)!.zone === "extra";
+  const back = ready.find(isBack);
+  // Monsters from the hand can go to `own`, and those from the extra deck only to `open`,
+  // of which one at most can be a shared place.
+  const own = places(g, me, "monster");
+  const open = back === undefined ? [] : places(g, me, "monster", back);
+  const fits = (ids: readonly Id[], taken: readonly number[] = []): boolean => {
+    const free = (at: readonly number[]) => at.filter((n) => !taken.includes(n));
+    const backs = ids.filter(isBack).length;
+    const shared = backs && !taken.some((n) => n > 4) && free(open).some((n) => n > 4) ? 1 : 0;
+    return backs <= free(open).filter((n) => n < 5).length + shared &&
+      ids.length - backs <= free(own).length && ids.length <= free(own).length + shared;
+  };
+  const chosen: Id[] = [];
+  for (;;) {
+    const more = ready.filter((id) => !chosen.includes(id) && fits([...chosen, id]));
+    if (!more.length) break;
+    const enough = chosen.length ? [{ kind: "pass", label: "no more", data: {} }] : [];
+    const [at] = yield* pick(me, "pendulum", [...more.map((id) => card(g, id, me)), ...enough]);
+    if (at === more.length) break;
+    chosen.push(more[at!]!);
+  }
+  const order = [...chosen.filter(isBack), ...chosen.filter((id) => !isBack(id))];
+  const taken: number[] = [];
+  const events: EventOf<"summon">[] = [];
+  for (const [i, id] of order.entries()) {
+    const free = (isBack(id) ? open : own)
+      .filter((n) => !taken.includes(n) && fits(order.slice(i + 1), [...taken, n]));
+    const pos = yield* position(me);
+    const where = yield* place(g, me, "monster", id, free);
+    taken.push(where.place!);
+    events.push({ type: "summon", id, how: "pendulum", as: me, pos, ...where });
+  }
+  return yield* trySummon(g, me, "pendulum", ...events);
+}
+
 /** Summons, after giving both players a chance to negate it. */
-function* trySummon(g: Game, player: Player, id: Id, how: How, event: Event): Play<Fired[]> {
+function* trySummon(
+  g: Game, player: Player, how: How, ...events: readonly (EventOf<"summon"> | EventOf<"flip">)[]
+): Play<Fired[]> {
   if (how === "set") {
-    yield* g.do(event);
+    yield* g.do(...events);
     return [];
   }
-  yield* g.do({ type: "attempt", id, how, player });
+  yield* g.do(...events.map(({ id }) => ({ type: "attempt", id, how, player }) as const));
   const held = yield* window(g, "summon");
   const { negated } = g.table.attempt!;
   yield* g.do({ type: "attempt over" });
-  if (!negated) yield* g.do(event);
+  if (!negated) yield* g.do(...events);
   return held;
 }
 

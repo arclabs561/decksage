@@ -32,6 +32,8 @@ export interface Facts {
   readonly arrows?: readonly string[];
   /** The number on both sides of a Pendulum Monster. */
   readonly scale?: number;
+  /** The names of the cards a Fusion Monster is made from, if it names every one. */
+  readonly materials?: readonly string[];
   /** Names it counts as having for cards that ask, besides its own. */
   readonly treatedAs?: readonly string[];
   /** The names in its text, for cards that ask what another one mentions. */
@@ -98,15 +100,16 @@ export interface Item {
 
 export type Speed = 1 | 2 | 3;
 /** The ways to summon a monster from the extra deck with others as material. */
-export type Made = "synchro" | "xyz" | "link";
-export type How = "normal" | "set" | "flip" | "special" | Made;
+export type Made = "synchro" | "xyz" | "link" | "fusion";
+export type How = "normal" | "set" | "flip" | "special" | "pendulum" | Made;
 export type Phase = "draw" | "standby" | "main 1" | "battle" | "main 2" | "end";
 
 /** Which sort of response is open: any, only to a summon, or part of a damage step. */
 export type Moment = "open" | "summon" | "damage" | "calculation";
 
 export interface Attempt {
-  readonly id: Id;
+  /** More than one only for a Pendulum Summon. */
+  readonly ids: readonly Id[];
   readonly how: How;
   readonly player: Player;
   readonly negated: boolean;

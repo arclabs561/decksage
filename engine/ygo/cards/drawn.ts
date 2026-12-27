@@ -3,8 +3,8 @@
 
 import {
   attach, banish, banishThis, canSummon, canTurn, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
-  canSetFromDeck, couldMake, discardAtRandom, discardOne, draw, equipOnly, equipYours, faceUp, fighting, forbid, grants, grave, inGrave, instead,
-  isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, sendToGrave, setFromDeck, shuffleDeck, specialSummoned,
+  canSetFromDeck, couldMake, discardOne, draw, equipOnly, equipYours, faceUp, fighting, forbid, grants, grave, inGrave, instead,
+  isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, robs, sendToGrave, setFromDeck, shuffleDeck, specialSummoned,
   spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, winDuel, yours, yourTurn,
 } from "../effects.ts";
 import type { Face, Id, Program, Scope } from "../effects.ts";
@@ -107,10 +107,7 @@ export const drawn = {
     forbid("destroy", (s, e) => e.id === s.self && e.battle === true),
     destroyedIfTargeted,
     { kind: "direct" },
-    on("damage",
-      (s, e) => e.source === s.self && e.battle === true && e.player !== s.you &&
-        s.g.table.battle?.target === null,
-      { run: (c) => discardAtRandom(c, other(c.you)) }),
+    robs,
   ],
 
   "Reverse Breaker": equipOnly(

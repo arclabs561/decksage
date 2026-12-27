@@ -100,14 +100,27 @@ frozen core.
 - Force of Will was checked against its rulebook only. Nothing else was
   compared with it, so its mistakes are less likely to have been caught.
 
-Not built for Yu-Gi-Oh!: Fusion and Pendulum Summons, and "missing the timing"
-inside an effect.
+Not built for Yu-Gi-Oh!: "missing the timing" inside an effect.
 
 Not built for Force of Will: showing the other player what a search found, and
 ordering cards, so Revolution text never switches on. Will is paid automatically.
 Two readings are unconfirmed: how many counters a token copy of Tindalos has, and
 what doubling ATK and DEF means. The programs are not tied to the database yet, so
 no text fingerprint protects them.
+
+### Fusion and Pendulum Summons (2026-12-27)
+
+- Both were added without changing `engine/core`. The rulebook grew by about 130
+  lines.
+- A Fusion Monster's materials are read from its text only when every one is a
+  quoted name. That is a printed fact, like the names a card mentions. Any other
+  wording still needs a program.
+- 775 of 14,522 Yu-Gi-Oh! cards can now be played, most of them still without
+  effects. "Reaper on the Nightmare" is no longer refused.
+- 306 of 307 situations end the same as in ygopro-core. The other is still Dharc.
+- The comparison found that a Link Monster whose data gives a level of 0 could not
+  be summoned. That is fixed.
+- Not built: monsters that can stand in for a Fusion material, and Ritual Summons.
 
 ## Consequences
 

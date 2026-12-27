@@ -3,6 +3,7 @@
 import { design } from "./cards/design.ts";
 import { drawn } from "./cards/drawn.ts";
 import { drawn2 } from "./cards/drawn-2.ts";
+import { fusion } from "./cards/fusion.ts";
 import { writtenFor } from "./written-for.ts";
 import type { Entry, Library } from "./rules.ts";
 import type { Facts, Program } from "./types.ts";
@@ -16,14 +17,11 @@ export interface Programs {
   readonly programs: Readonly<Record<string, Program>>;
   /** A fingerprint of the text each program was written for. */
   readonly writtenFor: Readonly<Record<string, string>>;
-  /** Programs whose card needs a rule that is not built, and which rule. */
-  readonly unfinished: Readonly<Record<string, string>>;
 }
 
 export const OURS: Programs = {
-  programs: { ...design, ...drawn, ...drawn2 },
+  programs: { ...design, ...drawn, ...drawn2, ...fusion },
   writtenFor,
-  unfinished: { "Reaper on the Nightmare": "Fusion Summon" },
 };
 
 /** FNV-1a. It only has to notice a change, not resist anyone. */
@@ -35,9 +33,19 @@ export const fingerprint = (text: string): string => {
   return hash.toString(16).padStart(16, "0");
 };
 
+/** The materials of a Fusion Monster, if its first line is only their names. */
+const materials = (row: Row): string[] | undefined => {
+  const line = row.kinds.includes("Fusion") ? /^"[^"]+"(?: \+ "[^"]+")+(?=\s*(?:\n|$))/.exec(row.text) : null;
+  return line ? mentions(line[0]) : undefined;
+};
+
 /** Whether everything a card does is in the rules, whatever its flavour text says. */
-const plain = (row: Row): boolean => row.kinds.includes("Normal") && row.kinds.includes("Monster") &&
-  !row.kinds.includes("Pendulum");
+const plain = (row: Row, known: ReadonlySet<string>): boolean => {
+  if (!row.kinds.includes("Monster") || row.kinds.includes("Effect")) return false;
+  if (row.kinds.includes("Normal")) return !row.text.includes("[ Pendulum Effect ]");
+  const text = row.text.replace(/\(This card is always treated as [^)]*\)/, "").trim();
+  return !!materials(row)?.every((name) => known.has(name)) && !text.includes("\n");
+};
 
 /** Everything a card's text puts in quotes, which is how it names other cards. */
 const mentions = (text: string): string[] => [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
@@ -51,13 +59,18 @@ const treatedAs = (text: string): string[] =>
  * programs left out because the card's text has changed since, or is not there.
  */
 export function join(
-  rows: readonly Row[], { programs, writtenFor, unfinished }: Programs = OURS,
+  rows: readonly Row[], { programs, writtenFor }: Programs = OURS,
 ): { library: Library; review: string[] } {
   const library = new Map<string, Entry>();
-  for (const { text, ...printed } of rows) {
-    const facts = { ...printed, mentions: mentions(text), treatedAs: treatedAs(text) };
-    const current = writtenFor[facts.name] === fingerprint(text) && !(facts.name in unfinished);
-    const program = plain({ ...facts, text }) ? [] : current ? programs[facts.name] : undefined;
+  const known = new Set(rows.map((row) => row.name));
+  for (const row of rows) {
+    const { text, ...printed } = row;
+    const made = materials(row);
+    const facts = {
+      ...printed, mentions: mentions(text), treatedAs: treatedAs(text), ...(made ? { materials: made } : {}),
+    };
+    const current = writtenFor[facts.name] === fingerprint(text);
+    const program = plain(row, known) ? [] : current ? programs[facts.name] : undefined;
     library.set(facts.name, { facts, ...(program ? { program } : {}) });
   }
   const texts = new Map(rows.map((row) => [row.name, fingerprint(row.text)]));

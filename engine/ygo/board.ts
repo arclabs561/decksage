@@ -81,7 +81,8 @@ export function places(
   if (id === undefined || g.thing(id)?.zone !== "extra") return own;
   const hasShared = there.some((t) => t.controller === player && t.state.place! > 4);
   const shared = hasShared ? [] : SHARED.filter(free);
-  if (!isLink(g.face(id))) return [...own, ...shared];
+  // A face-up card here is a Pendulum Monster that has been on the field before.
+  if (!isLink(g.face(id)) && !g.thing(id)!.state.up) return [...own, ...shared];
   const open = new Set(there.flatMap((t) => pointed(g, t.id)));
   return [...own.filter((place) => open.has(spot(player, place))), ...shared];
 }
