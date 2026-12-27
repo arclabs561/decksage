@@ -380,7 +380,7 @@ body {
 #unifiedInput::placeholder,
 #hybridInput::placeholder,
 #contextualCardInput::placeholder,
-#compareInput::placeholder { color: #6F7484; }
+#compareInput::placeholder { color: var(--ds-ink-soft); }
 
 .search-button {
   flex: none;
@@ -866,8 +866,7 @@ body {
   padding: 3px 10px;
   background: var(--ds-paper-2);
   color: var(--ds-ink-soft);
-  border-radius: 0 6px 6px 0;
-  border-left: 3px solid var(--ds-gold);
+  border-radius: 6px;
   font-size: 13px;
 }
 
@@ -879,17 +878,17 @@ body {
 .attr-wind { color: #2B6B52; }
 .attr-divine { color: #8A5A0E; }
 
-.result-item[data-energy-type="Fire"] { border-left: 3px solid #B4552E; }
-.result-item[data-energy-type="Water"] { border-left: 3px solid #3A6BA3; }
-.result-item[data-energy-type="Grass"] { border-left: 3px solid #4C7A33; }
-.result-item[data-energy-type="Lightning"] { border-left: 3px solid var(--ds-gold); }
-.result-item[data-energy-type="Psychic"] { border-left: 3px solid #7C63C6; }
-.result-item[data-energy-type="Fighting"] { border-left: 3px solid #A65C2E; }
-.result-item[data-energy-type="Darkness"] { border-left: 3px solid #4A4F7A; }
-.result-item[data-energy-type="Metal"] { border-left: 3px solid #79808F; }
-.result-item[data-energy-type="Dragon"] { border-left: 3px solid #8A7230; }
-.result-item[data-energy-type="Fairy"] { border-left: 3px solid #B06A9C; }
-.result-item[data-energy-type="Colorless"] { border-left: 3px solid #A9A9A9; }
+.result-item[data-energy-type="Fire"] { border: 2px solid #B4552E; }
+.result-item[data-energy-type="Water"] { border: 2px solid #3A6BA3; }
+.result-item[data-energy-type="Grass"] { border: 2px solid #4C7A33; }
+.result-item[data-energy-type="Lightning"] { border: 2px solid var(--ds-gold); }
+.result-item[data-energy-type="Psychic"] { border: 2px solid #7C63C6; }
+.result-item[data-energy-type="Fighting"] { border: 2px solid #A65C2E; }
+.result-item[data-energy-type="Darkness"] { border: 2px solid #4A4F7A; }
+.result-item[data-energy-type="Metal"] { border: 2px solid #79808F; }
+.result-item[data-energy-type="Dragon"] { border: 2px solid #8A7230; }
+.result-item[data-energy-type="Fairy"] { border: 2px solid #B06A9C; }
+.result-item[data-energy-type="Colorless"] { border: 2px solid #A9A9A9; }
 
 .level-stars { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; }
 .level-star { width: 8px; height: 8px; border-radius: 50%; background: #8A7230; display: inline-block; }
@@ -947,7 +946,6 @@ body {
   font-size: 13px;
   line-height: 1.5;
   color: var(--ds-ink-soft);
-  border-left: 3px solid var(--ds-violet);
 }
 .snippet-label { font-weight: 600; font-size: 12px; color: var(--ds-ink); margin-bottom: 2px; }
 .snippet-text { font-size: 13px; color: var(--ds-ink-soft); }
