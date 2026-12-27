@@ -22,7 +22,7 @@ import (
 	limpet "github.com/arclabs561/limpet"
 
 	"github.com/PuerkitoBio/goquery"
-	"go.uber.org/ratelimit"
+	"golang.org/x/time/rate"
 )
 
 var base *url.URL
@@ -567,7 +567,7 @@ func (d *Dataset) resolveRef(ref string) (string, error) {
 
 var (
 	reSilentThrottle = regexp.MustCompile(`^Throttled`)
-	limiter          = ratelimit.New(100, ratelimit.Per(time.Minute))
+	limiter          = rate.NewLimiter(rate.Every(time.Minute/100), 1)
 	defaultFetchCfg  = limpet.DoConfig{
 		SilentThrottle: reSilentThrottle,
 		Limiter:        limiter,

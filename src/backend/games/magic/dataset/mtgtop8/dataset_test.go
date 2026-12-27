@@ -27,7 +27,7 @@ func TestErrorHandling(t *testing.T) {
 	defer blob.Close(ctx)
 
 	// Create scraper with test blob
-	scraperBucket, err := limpetblob.NewBucket(ctx, bucketURL, nil)
+	scraperBucket, err := limpetblob.NewBucket(ctx, bucketURL, &limpetblob.BucketConfig{NoCache: true})
 	if err != nil {
 		t.Fatalf("failed to create limpet bucket: %v", err)
 	}

@@ -206,7 +206,7 @@ func (d *Dataset) parsePage(
 	if err != nil {
 		return nil, err
 	}
-	page, err := sc.Do(ctx, req)
+	page, err := sc.Do(ctx, req, limpet.DoConfig{})
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +306,7 @@ func (d *Dataset) parseCollection(
 	if err != nil {
 		return err
 	}
-	page, err := sc.Do(ctx, req)
+	page, err := sc.Do(ctx, req, limpet.DoConfig{})
 	if err != nil {
 		return fmt.Errorf("failed to fetch: %w", err)
 	}

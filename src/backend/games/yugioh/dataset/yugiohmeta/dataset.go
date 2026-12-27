@@ -72,7 +72,7 @@ func (d *Dataset) extractTournamentURLs(
 		return nil, err
 	}
 
-	page, err := sc.Do(ctx, req)
+	page, err := sc.Do(ctx, req, limpet.DoConfig{})
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (d *Dataset) extractDecksFromTournament(
 		return nil, err
 	}
 
-	page, err := sc.Do(ctx, req)
+	page, err := sc.Do(ctx, req, limpet.DoConfig{})
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func (d *Dataset) parseDeck(
 		return err
 	}
 
-	page, err := sc.Do(ctx, req)
+	page, err := sc.Do(ctx, req, limpet.DoConfig{})
 	if err != nil {
 		return err
 	}

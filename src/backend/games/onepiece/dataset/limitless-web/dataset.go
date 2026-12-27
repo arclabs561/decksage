@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"go.uber.org/ratelimit"
+	"golang.org/x/time/rate"
 )
 
 // Dataset scrapes One Piece tournament decks from Limitless TCG public website.
@@ -356,7 +356,7 @@ func (d *Dataset) parseDeck(
 
 var (
 	reSilentThrottle = regexp.MustCompile(`rate.?limit|too.?many.?requests`)
-	limiter          = ratelimit.New(30, ratelimit.Per(time.Minute))
+	limiter          = rate.NewLimiter(rate.Every(time.Minute/30), 1)
 	defaultFetchCfg  = limpet.DoConfig{
 		SilentThrottle: reSilentThrottle,
 		Limiter:        limiter,

@@ -174,7 +174,7 @@ func (d *Dataset) Extract(
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "DeckSage/1.0")
 
-		resp, err := sc.Do(ctx, req)
+		resp, err := sc.Do(ctx, req, limpet.DoConfig{})
 		if err != nil {
 			return fmt.Errorf("failed to fetch page %d: %w", page, err)
 		}

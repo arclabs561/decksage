@@ -34,7 +34,7 @@ func TestAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create new blob: %v", err)
 	}
-	scraperBucket, err := limpetblob.NewBucket(ctx, bucketURL, nil)
+	scraperBucket, err := limpetblob.NewBucket(ctx, bucketURL, &limpetblob.BucketConfig{NoCache: true})
 	if err != nil {
 		t.Fatalf("failed to create limpet bucket: %v", err)
 	}
