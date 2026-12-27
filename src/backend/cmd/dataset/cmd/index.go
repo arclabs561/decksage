@@ -117,7 +117,7 @@ func runIndex(cmd *cobra.Command, args []string) error {
 	// }
 	// options = append(options, &transform.OptTransformParallel{Parallel: parallel})
 
-	index, err := search.NewIndex(log)
+	index, err := search.NewIndex(ctx, log)
 	if err != nil {
 		return fmt.Errorf("failed to create new index: %w", err)
 	}

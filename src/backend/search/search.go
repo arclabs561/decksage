@@ -18,48 +18,49 @@ import (
 
 const indexUid = "magic_cards"
 
+const taskPollInterval = 50 * time.Millisecond
+
 type Index struct {
 	log    *logger.Logger
-	client *meilisearch.Client
+	client meilisearch.ServiceManager
 }
 
 func NewIndex(
+	ctx context.Context,
 	log *logger.Logger,
 	options ...IndexOption,
 ) (*Index, error) {
 	opts := newResolvedOptions(options...)
-	config := meilisearch.ClientConfig{
-		Host: opts.URL,
-	}
+	var clientOpts []meilisearch.Option
 	if key, ok := opts.Key.Get(); ok {
-		config.APIKey = key
+		clientOpts = append(clientOpts, meilisearch.WithAPIKey(key))
 	}
-	client := meilisearch.NewClient(config)
+	client := meilisearch.New(opts.URL, clientOpts...)
 	x := &Index{
 		log:    log,
 		client: client,
 	}
-	if err := x.init(); err != nil {
+	if err := x.init(ctx); err != nil {
 		return nil, err
 	}
 	return x, nil
 
 }
 
-func (x *Index) init() error {
-	taskInfo, err := x.client.CreateIndex(&meilisearch.IndexConfig{
+func (x *Index) init(ctx context.Context) error {
+	taskInfo, err := x.client.CreateIndex(ctx, &meilisearch.IndexConfig{
 		Uid:        indexUid,
 		PrimaryKey: "id",
 	})
 	if err != nil {
 		// Tolerate already existing index by probing its presence
-		if _, fetchErr := x.client.Index(indexUid).FetchInfo(); fetchErr == nil {
+		if _, fetchErr := x.client.Index(indexUid).FetchInfo(ctx); fetchErr == nil {
 			// Index exists; proceed
 		} else {
 			return fmt.Errorf("failed to create index: %w", err)
 		}
 	} else {
-		if err := x.waitForTask(taskInfo); err != nil {
+		if err := x.waitForTask(ctx, taskInfo); err != nil {
 			e := new(apiError)
 			if errors.As(err, &e) && e.Code != "index_already_exists" {
 				return err
@@ -67,13 +68,13 @@ func (x *Index) init() error {
 		}
 	}
 
-	taskInfo, err = x.client.Index(indexUid).UpdateSearchableAttributes(&[]string{
+	taskInfo, err = x.client.Index(indexUid).UpdateSearchableAttributes(ctx, &[]string{
 		"name",
 	})
 	if err != nil {
 		return fmt.Errorf("failed to update displayed attributes: %w", err)
 	}
-	if err := x.waitForTask(taskInfo); err != nil {
+	if err := x.waitForTask(ctx, taskInfo); err != nil {
 		return err
 	}
 
@@ -91,12 +92,12 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("%s (%s): %s", e.Type, e.Code, e.Message)
 }
 
-func (x *Index) waitForTask(taskInfo *meilisearch.TaskInfo) error {
-	task, err := x.client.Index(indexUid).WaitForTask(taskInfo.TaskUID)
+func (x *Index) waitForTask(ctx context.Context, taskInfo *meilisearch.TaskInfo) error {
+	task, err := x.client.WaitForTask(ctx, taskInfo.TaskUID, taskPollInterval)
 	if err != nil {
 		return fmt.Errorf(
 			"failed to wait for task %q (%d): %w",
-			task.Type,
+			taskInfo.Type,
 			taskInfo.TaskUID,
 			err,
 		)
@@ -104,7 +105,7 @@ func (x *Index) waitForTask(taskInfo *meilisearch.TaskInfo) error {
 	if task.Status != meilisearch.TaskStatusSucceeded {
 		err := &apiError{
 			task.Error.Message,
-			task.Error.Code,
+			string(task.Error.Code),
 			task.Error.Type,
 			task.Error.Link,
 		}
@@ -190,7 +191,7 @@ func (x *Index) PutItems(
 			})
 		}
 		start := time.Now()
-		taskInfo, err := index.AddDocuments(docs)
+		taskInfo, err := index.AddDocuments(ctx, docs, nil)
 		if err != nil {
 			x.log.Errorf(ctx, "failed to add documents: %v", err)
 			return
@@ -198,7 +199,7 @@ func (x *Index) PutItems(
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			task, err := index.WaitForTask(taskInfo.TaskUID)
+			task, err := x.client.WaitForTask(ctx, taskInfo.TaskUID, taskPollInterval)
 			if err != nil {
 				x.log.Errorf(ctx, "failed to wait for task: %v", err)
 				return
