@@ -54,13 +54,13 @@ enrichment = [
   "sentence-transformers", # Text embeddings (E5/MiniLM)
 ]
 llm = [
-  "pydantic-ai>=1.102.0,<2", # LLM annotation, QA agents, chat router
+  "pydantic-ai-slim[openai]>=1.102.0,<2", # LLM annotation, QA agents, chat router
 ]
 gnn = ["torch>=2.0.0", "torch-geometric>=2.4.0"]
 stats = [
   "scipy>=1.12.0", # Optional: for statistical functions (IAA, etc)
 ]
-extras = ["diskcache>=5.6.3", "zstandard>=0.22.0"]
+extras = ["diskcache>=5.6.3", "zstandard>=0.22.0", "boto3>=1.34.0"]
 ot = [
   "pot>=0.9.0", # Python Optimal Transport (Sinkhorn, etc.)
 ]
@@ -73,6 +73,12 @@ exclude = ["src/backend", "src/frontend", "src/experiments"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ml"]
+
+[tool.uv]
+constraint-dependencies = [
+  "numpy<2",    # pecanpy's nptyping fails on import with numpy 2
+  "pyarrow<26", # 26 needs numpy 2 at import
+]
 
 [tool.ruff]
 # Modern Python linting best practices
