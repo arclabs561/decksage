@@ -62,7 +62,7 @@ func (x *Index) init(ctx context.Context) error {
 	} else {
 		if err := x.waitForTask(ctx, taskInfo); err != nil {
 			e := new(apiError)
-			if errors.As(err, &e) && e.Code != "index_already_exists" {
+			if !errors.As(err, &e) || e.Code != "index_already_exists" {
 				return err
 			}
 		}

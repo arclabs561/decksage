@@ -56,3 +56,10 @@ func TestInitReportsFailedCreate(t *testing.T) {
 		t.Fatalf("want the task's error code, got %v", err)
 	}
 }
+
+func TestInitReportsUnreadableTask(t *testing.T) {
+	x := newTestIndex(t, `not json`)
+	if err := x.init(context.Background()); err == nil {
+		t.Fatal("want an error when the task cannot be read")
+	}
+}
