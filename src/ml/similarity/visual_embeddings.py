@@ -94,6 +94,16 @@ def _decode_card_image(source):
         return image.convert("RGB")
 
 
+def _image_features(model, inputs):
+    """Return one pooled vector per image.
+
+    Transformers 5 wraps the result in an output object whose first item is the
+    per-patch states; earlier versions return the pooled tensor directly.
+    """
+    output = model.get_image_features(**inputs)
+    return getattr(output, "pooler_output", output)
+
+
 class CardVisualEmbedder:
     """
     Embed cards using their visual content (images).
@@ -211,8 +221,8 @@ class CardVisualEmbedder:
                 }
 
                 with torch.no_grad():
-                    outputs = self.vision_model.get_image_features(**inputs)
-                test_emb = outputs[0].cpu().numpy().astype(np.float32)
+                    features = _image_features(self.vision_model, inputs)
+                test_emb = features[0].cpu().numpy().astype(np.float32)
 
                 self._embedding_dim = len(test_emb)
                 logger.debug(f"Model embedding dimension: {self._embedding_dim}")
@@ -256,7 +266,11 @@ class CardVisualEmbedder:
         if self.cache_file.exists():
             try:
                 with open(self.cache_file, "rb") as f:
-                    self._memory_cache = pickle.load(f)
+                    cached = pickle.load(f)
+                # Entries of another shape came from per-patch states, not pooled vectors.
+                self._memory_cache = {
+                    key: emb for key, emb in cached.items() if emb.shape == (self._embedding_dim,)
+                }
                 logger.debug(f"Loaded {len(self._memory_cache)} cached visual embeddings")
             except Exception as e:
                 logger.warning(f"Failed to load visual embedding cache: {e}")
@@ -578,8 +592,8 @@ class CardVisualEmbedder:
 
                         inputs = self.processor(images=dummy_img, return_tensors="pt")
                         with torch.no_grad():
-                            outputs = self.vision_model.get_image_features(**inputs)
-                        dummy_emb = outputs[0].cpu().numpy()
+                            features = _image_features(self.vision_model, inputs)
+                        dummy_emb = features[0].cpu().numpy()
                     else:
                         dummy_emb = self.model.encode(dummy_img, convert_to_numpy=True)
                     self._embedding_dim = len(dummy_emb)
@@ -602,9 +616,9 @@ class CardVisualEmbedder:
             }
 
             with torch.no_grad():
-                outputs = self.vision_model.get_image_features(**inputs)
+                features = _image_features(self.vision_model, inputs)
             # Move to CPU and convert to numpy immediately to free GPU memory
-            embedding = outputs[0].cpu().numpy().astype(np.float32)
+            embedding = features[0].cpu().numpy().astype(np.float32)
         else:
             # CLIP: Use sentence-transformers
             embedding = self.model.encode(image, convert_to_numpy=True)
@@ -683,8 +697,8 @@ class CardVisualEmbedder:
 
                         inputs = self.processor(images=dummy_img, return_tensors="pt")
                         with torch.no_grad():
-                            outputs = self.vision_model.get_image_features(**inputs)
-                        dummy_emb = outputs[0].cpu().numpy()
+                            features = _image_features(self.vision_model, inputs)
+                        dummy_emb = features[0].cpu().numpy()
                     else:
                         dummy_emb = self.model.encode(dummy_img, convert_to_numpy=True)
                     self._embedding_dim = len(dummy_emb)
@@ -705,9 +719,9 @@ class CardVisualEmbedder:
             }
 
             with torch.no_grad():
-                outputs = self.vision_model.get_image_features(**inputs)
+                features = _image_features(self.vision_model, inputs)
             # Move to CPU and convert to numpy immediately to free GPU memory
-            embeddings = outputs.cpu().numpy().astype(np.float32)
+            embeddings = features.cpu().numpy().astype(np.float32)
         else:
             # CLIP: Use sentence-transformers
             embeddings = self.model.encode(images, convert_to_numpy=True, show_progress_bar=False)

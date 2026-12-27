@@ -194,3 +194,16 @@ def test_similarity_with_missing_image():
     similarity = embedder.similarity(img1, card2)
     # Should return 0.0 when one image is missing
     assert similarity == 0.0
+
+
+@pytest.mark.skipif(not VISUAL_EMBEDDINGS_AVAILABLE, reason="Visual embeddings not available")
+def test_cached_entries_of_the_wrong_shape_are_dropped(tmp_path):
+    """Per-patch arrays cached by an earlier version must not be reused."""
+    embedder = CardVisualEmbedder(cache_dir=tmp_path)
+    good = np.ones(embedder._embedding_dim, dtype=np.float32)
+    embedder._memory_cache = {"good": good, "bad": np.ones((1, 576, 1152), dtype=np.float32)}
+    embedder.save_cache()
+
+    embedder._load_cache()
+
+    assert list(embedder._memory_cache) == ["good"]
