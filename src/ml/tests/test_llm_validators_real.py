@@ -3,9 +3,9 @@
 Real LLM Validator Tests
 
 These tests actually call the LLM APIs (unlike the fake integration tests).
-They're marked as slow and require OPENROUTER_API_KEY.
+They cost money, so they run only with LLM_LIVE_TESTS=1 and OPENROUTER_API_KEY set.
 
-Run with: pytest -v -m llm
+Run with: LLM_LIVE_TESTS=1 pytest -v -m llm
 Skip with: pytest -m "not llm"
 """
 
@@ -19,9 +19,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# These calls cost money, so having a key is not enough to run them.
+live_llm = pytest.mark.skipif(
+    not (os.getenv("LLM_LIVE_TESTS") and os.getenv("OPENROUTER_API_KEY")),
+    reason="set LLM_LIVE_TESTS=1 and OPENROUTER_API_KEY to call the real API",
+)
+
 
 @pytest.mark.llm
-@pytest.mark.skipif(not os.getenv("OPENROUTER_API_KEY"), reason="OPENROUTER_API_KEY not set")
+@live_llm
 def test_llm_judge_actually_works():
     """Test LLM Judge makes real API calls and returns structured data."""
     from ..experimental.llm_judge import LLMJudge
@@ -52,7 +58,7 @@ def test_llm_judge_actually_works():
 
 
 @pytest.mark.llm
-@pytest.mark.skipif(not os.getenv("OPENROUTER_API_KEY"), reason="OPENROUTER_API_KEY not set")
+@live_llm
 def test_data_validator_actually_validates():
     """Test DataQualityValidator makes real LLM calls."""
     try:
@@ -79,7 +85,7 @@ def test_data_validator_actually_validates():
 
 
 @pytest.mark.llm
-@pytest.mark.skipif(not os.getenv("OPENROUTER_API_KEY"), reason="OPENROUTER_API_KEY not set")
+@live_llm
 def test_llm_annotator_actually_annotates():
     """Test LLM Annotator makes real API calls."""
     try:
