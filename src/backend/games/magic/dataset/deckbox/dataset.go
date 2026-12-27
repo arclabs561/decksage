@@ -236,24 +236,10 @@ func (d *Dataset) parsePage(
 			return false
 		}
 		collectionURLs = append(collectionURLs, cu)
-		t := strings.TrimSpace(sel.Find("td:last-of-type span[id^='time']").Text())
 		var releaseDate time.Time
-		// Use centralized date parsing with validation
-		releaseDate, err = games.ParseDateWithValidation(t)
+		releaseDate, err = parseUpdated(sel.Find("td:last-of-type span[id^='time']"))
 		if err != nil {
-			// Try fallback format specific to Deckbox
-			if fallbackDate, fallbackErr := time.Parse("02-Jan-2006 15:04", t); fallbackErr == nil {
-				year := fallbackDate.Year()
-				if year >= 1990 && year <= 2100 {
-					releaseDate = fallbackDate
-					err = nil
-				} else {
-					err = fmt.Errorf("fallback date %q has invalid year %d", t, year)
-					return false
-				}
-			} else {
-				return false
-			}
+			return false
 		}
 		collectionReleaseDates = append(collectionReleaseDates, releaseDate)
 		return true
@@ -274,6 +260,20 @@ func (d *Dataset) parsePage(
 		CollectionURLs:         collectionURLs,
 		CollectionReleaseDates: collectionReleaseDates,
 	}, nil
+}
+
+// parseUpdated reads when a deck was last updated. The visible text shows only
+// the time of day for decks updated today, so prefer the epoch attribute.
+func parseUpdated(sel *goquery.Selection) (time.Time, error) {
+	epoch, ok := sel.Attr("data-epoch")
+	if !ok {
+		return games.ParseDateWithValidation(sel.Text())
+	}
+	sec, err := strconv.ParseInt(epoch, 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid data-epoch %q: %w", epoch, err)
+	}
+	return time.Unix(sec, 0).UTC(), nil
 }
 
 var reDeckID = regexp.MustCompile(`/sets/(\d+)`)
