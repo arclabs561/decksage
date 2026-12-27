@@ -14,6 +14,17 @@ updates:
     groups:
       uv-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # pecanpy's nptyping fails on import with numpy 2; the next two need numpy 2.
+      - dependency-name: numpy
+        versions: [">=2"]
+      - dependency-name: umap-learn
+        versions: [">=0.6"]
+      - dependency-name: pyarrow
+        versions: [">=26"]
+      # The client must stay within one minor version of the 1.16 server.
+      - dependency-name: qdrant-client
+        versions: [">=1.17"]
   - package-ecosystem: npm
     directory: "/"
     schedule:
