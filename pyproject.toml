@@ -124,6 +124,8 @@ ignore = [
 quote-style = "double"
 indent-style = "space"
 line-ending = "auto"
+# Newer Ruff also formats code samples in Markdown; leave docs as written.
+exclude = ["*.md"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["decksage", "ml"]
