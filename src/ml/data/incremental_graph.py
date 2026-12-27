@@ -16,7 +16,7 @@ import importlib.util
 import json
 import sqlite3
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -49,14 +49,15 @@ class CardNode:
 
     name: str
     game: str | None = None  # "MTG", "PKM", "YGO", or None
-    first_seen: datetime | None = None
-    last_seen: datetime | None = None
+    first_seen: datetime = field(default_factory=datetime.now)
+    last_seen: datetime = field(default_factory=datetime.now)
     total_decks: int = 0
-    attributes: dict[str, Any] | None = None
+    attributes: dict[str, Any] = field(default_factory=dict)
     oracle_text: str | None = None
     image_url: str | None = None
 
     def __post_init__(self):
+        # Stored rows and untyped callers may still pass None.
         if self.first_seen is None:
             self.first_seen = datetime.now()
         if self.last_seen is None:
@@ -91,7 +92,7 @@ class CardNode:
             first_seen=datetime.fromisoformat(data["first_seen"]),
             last_seen=datetime.fromisoformat(data["last_seen"]),
             total_decks=data.get("total_decks", 0),
-            attributes=data.get("attributes"),
+            attributes=data.get("attributes") or {},
             oracle_text=data.get("oracle_text"),
             image_url=data.get("image_url"),
         )
@@ -105,24 +106,23 @@ class Edge:
     card2: str
     game: str | None = None  # "MTG", "PKM", "YGO", or None
     weight: float = 1.0
-    first_seen: datetime | None = None
-    last_seen: datetime | None = None
-    deck_sources: list[str] | None = None  # Optional: track which decks contributed
-    metadata: dict[str, Any] | None = (
-        None  # Format, placement, event_date, archetype, partition, similarity scores
-    )
+    first_seen: datetime = field(default_factory=datetime.now)
+    last_seen: datetime = field(default_factory=datetime.now)
+    deck_sources: list[str] = field(default_factory=list)  # Which decks contributed
+    # Format, placement, event_date, archetype, partition, similarity scores
+    metadata: dict[str, Any] = field(default_factory=dict)
     source_type: str = (
         "co_occurrence"  # co_occurrence, ppmi, oracle_text, annotation, propagated, card_set
     )
 
     # Enhanced temporal distribution (new)
-    monthly_counts: dict[str, int] | None = None  # "2024-01" -> 12 (month -> count)
-    format_periods: dict[str, dict[str, int]] | None = (
-        None  # "Standard_2024-2025" -> {"2024-01": 10, ...}
-    )
+    monthly_counts: dict[str, int] = field(default_factory=dict)  # "2024-01" -> 12
+    # "Standard_2024-2025" -> {"2024-01": 10, ...}
+    format_periods: dict[str, dict[str, int]] = field(default_factory=dict)
     temporal_stats: dict[str, Any] | None = None  # Cached temporal statistics
 
     def __post_init__(self):
+        # Stored rows and untyped callers may still pass None.
         if self.first_seen is None:
             self.first_seen = datetime.now()
         if self.last_seen is None:
@@ -519,7 +519,7 @@ class IncrementalCardGraph:
                     first_seen=timestamp,
                     last_seen=timestamp,
                     total_decks=1,
-                    attributes=attrs if attrs else None,
+                    attributes=attrs or {},
                 )
             else:
                 self.nodes[card_name].last_seen = timestamp
@@ -1342,7 +1342,7 @@ class IncrementalCardGraph:
                     first_seen=datetime.fromisoformat(first_seen),
                     last_seen=datetime.fromisoformat(last_seen),
                     total_decks=total_decks,
-                    attributes=json.loads(attributes) if attributes else None,
+                    attributes=json.loads(attributes) if attributes else {},
                     oracle_text=oracle_text,
                     image_url=image_url,
                 )
