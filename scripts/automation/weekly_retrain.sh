@@ -51,7 +51,6 @@ LOG_DIR="${LOG_DIR:-logs/weekly}"
 mkdir -p "$LOG_DIR"
 WEEK=$(date +%Y-W%V)
 LOG_FILE="$LOG_DIR/weekly_retrain_${WEEK}.log"
-JSON_LOG_FILE="$LOG_DIR/weekly_retrain_${WEEK}.jsonl"
 
 exec > >(tee -a "$LOG_FILE")
 exec 2>&1
@@ -85,7 +84,7 @@ else
  echo " Instance: $INSTANCE_ID (will verify status)"
  fi
 
- if [[ ! -f "data/processed/pairs_large.csv" ]] && [[ "data/processed/pairs_large.csv" != s3://* ]]; then
+ if [[ ! -f "data/processed/pairs_large.csv" ]]; then
  echo "Warning: Pairs file not found locally (will check S3)"
  else
  echo " ✓ Pairs file: data/processed/pairs_large.csv"
@@ -102,7 +101,6 @@ echo ""
 # Configuration
 GRAPH_PATH="${GRAPH_PATH:-data/graphs/incremental_graph.json}"
 GNN_OUTPUT="embeddings/gnn_graphsage_v${WEEK}.json"
-COOCCURRENCE_OUTPUT="embeddings/production_v${WEEK}.wv"
 TEST_SET="${TEST_SET:-experiments/test_set_canonical_magic.json}"
 EVAL_OUTPUT="experiments/hybrid_evaluation_results_v${WEEK}.json"
 
@@ -159,7 +157,7 @@ else
  # Export filtered edgelist (temporal split)
  uv run python -m ml.scripts.export_filtered_edgelist_from_graph \
  --graph "$GRAPH_PATH" \
- --output data/graphs/train_val_edgelist_${WEEK}.edg \
+ --output "data/graphs/train_val_edgelist_${WEEK}.edg" \
  2>&1 | tee -a "$LOG_FILE"
 fi
 

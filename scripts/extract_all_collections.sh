@@ -15,7 +15,7 @@ echo "Bucket: $BUCKET"
 echo "Parallel workers: $PARALLEL"
 echo ""
 
-cd src/backend
+cd src/backend || exit
 
 # 1. Scryfall - ALL cards and ALL sets
 echo "📦 Extracting Scryfall cards and sets..."
@@ -67,4 +67,4 @@ echo ""
 echo "✅ Extraction complete!"
 echo ""
 echo "Summary:"
-find "$(echo $BUCKET | sed 's|file://||')/games/magic" -type f -name "*.zst" 2>/dev/null | wc -l | xargs echo "Total collections:"
+find "${BUCKET#file://}/games/magic" -type f -name "*.zst" 2>/dev/null | wc -l | xargs echo "Total collections:"

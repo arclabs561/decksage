@@ -67,7 +67,7 @@ if [ "$INSTANCE_KEY" = "None" ] || [ -z "$INSTANCE_KEY" ]; then
 else
     echo "ℹ️  Instance has key pair: $INSTANCE_KEY"
     # Try to find SSH key
-    if [ -f ~/.ssh/${INSTANCE_KEY}.pem ]; then
+    if [ -f ~/.ssh/"${INSTANCE_KEY}".pem ]; then
         export SSH_KEY_PATH=~/.ssh/${INSTANCE_KEY}.pem
         echo "   Using SSH key: $SSH_KEY_PATH"
     elif [ -f ~/.ssh/id_rsa ]; then
@@ -78,11 +78,11 @@ fi
 
 $RUNCTL_BIN aws train "$INSTANCE_ID" \
     src/ml/scripts/improve_embeddings_hyperparameter_search.py \
-    --output-s3 s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/ \
+    --output-s3 "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/" \
     -- \
-    --input s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/processed/pairs_large.csv \
-    --output s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/hyperparameter_results.json \
-    --test-set s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/processed/test_set_canonical_magic.json
+    --input "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/processed/pairs_large.csv" \
+    --output "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/hyperparameter_results.json" \
+    --test-set "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/processed/test_set_canonical_magic.json"
 
 echo "✅ Training started. Monitoring..."
 $RUNCTL_BIN aws monitor "$INSTANCE_ID" --follow

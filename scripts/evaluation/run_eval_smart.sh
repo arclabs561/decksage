@@ -5,7 +5,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # Parse arguments to find test set and count pairs
 TEST_SET=""
@@ -73,7 +72,7 @@ PYEOF
  echo " 2. Continue locally (slow): Press Enter"
  echo " 3. Cancel: Ctrl+C"
  echo ""
- read -t 10 -p "Choice [Enter=local, Ctrl+C=cancel]: " choice || choice="local"
+ read -r -t 10 -p "Choice [Enter=local, Ctrl+C=cancel]: " choice || choice="local"
 
  if [ "$choice" != "local" ]; then
  echo "Running on AWS..."

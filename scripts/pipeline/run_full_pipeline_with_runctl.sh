@@ -31,9 +31,9 @@ echo ""
 
 # Step 1: Sync data to S3
 echo "Step 1: Syncing data to S3..."
-s5cmd cp data/graphs/incremental_graph.json s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/graphs/ 2>&1 | grep -v "^$" || true
-s5cmd cp data/graphs/train_val_edgelist.edg s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/graphs/ 2>&1 | grep -v "^$" || true
-s5cmd cp experiments/test_set_canonical_magic.json s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/ 2>&1 | grep -v "^$" || true
+s5cmd cp data/graphs/incremental_graph.json "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/graphs/" 2>&1 | grep -v "^$" || true
+s5cmd cp data/graphs/train_val_edgelist.edg "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/graphs/" 2>&1 | grep -v "^$" || true
+s5cmd cp experiments/test_set_canonical_magic.json "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/" 2>&1 | grep -v "^$" || true
 echo "✓ Data synced"
 echo ""
 

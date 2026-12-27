@@ -28,7 +28,7 @@ add() {
 # 1. Per-game processed data
 echo "=== Per-Game Processed Data ==="
 for game in magic pokemon yugioh; do
-    for f in data/processed/*_${game}*; do
+    for f in data/processed/*_"${game}"*; do
         [ -f "$f" ] && add "$f" "$BUCKET/processed/$(basename "$f")"
     done
 done
@@ -36,7 +36,7 @@ done
 # 2. Per-game deck files
 echo "=== Per-Game Deck Files ==="
 for game in magic pokemon yugioh; do
-    for f in data/decks/decks_${game}_*.jsonl; do
+    for f in data/decks/decks_"${game}"_*.jsonl; do
         [ -f "$f" ] && add "$f" "$BUCKET/processed/$(basename "$f")"
     done
 done

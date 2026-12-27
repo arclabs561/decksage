@@ -42,6 +42,6 @@ echo ""
 # Run with runctl
 exec "$RUNCTL_BIN" aws train "$INSTANCE_ID" \
     "$SCRIPT_PATH" \
-    --output-s3 s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/ \
+    --output-s3 "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/" \
     -- \
     "$@"

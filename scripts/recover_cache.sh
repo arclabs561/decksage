@@ -28,15 +28,15 @@ fi
 echo ""
 echo "=== PHASE 1: BACKUP ==="
 mkdir -p ../../backups ../../logs
-tar -czf ../../backups/badger-cache-$(date +%Y%m%d_%H%M%S).tar.gz cache/
-tar -czf ../../backups/data-full-$(date +%Y%m%d_%H%M%S).tar.gz data-full/
+tar -czf "../../backups/badger-cache-$(date +%Y%m%d_%H%M%S).tar.gz" cache/
+tar -czf "../../backups/data-full-$(date +%Y%m%d_%H%M%S).tar.gz" data-full/
 echo "✅ Backups created"
 
 # Phase 2: Extract HTTP
 echo ""
 echo "=== PHASE 2: EXTRACT HTTP FROM CACHE ==="
 cd tools/cache-extract
-echo "y" | go run main.go --only-scraper --workers 16 | tee ../../../logs/extract_http_$(date +%Y%m%d).log
+echo "y" | go run main.go --only-scraper --workers 16 | tee "../../../logs/extract_http_$(date +%Y%m%d).log"
 cd ../..
 echo "✅ HTTP extraction complete"
 
@@ -45,7 +45,7 @@ echo ""
 echo "=== PHASE 3: RE-PARSE MTGTOP8 WITH METADATA ==="
 go run cmd/dataset/main.go extract mtgtop8 \
   --reparse --parallel 128 \
-  2>&1 | tee ../../logs/reparse_mtgtop8_$(date +%Y%m%d).log
+  2>&1 | tee "../../logs/reparse_mtgtop8_$(date +%Y%m%d).log"
 echo "✅ MTGTop8 re-parsing complete"
 
 # Phase 4: Re-parse Goldfish
@@ -53,30 +53,30 @@ echo ""
 echo "=== PHASE 4: RE-PARSE GOLDFISH (FIX SIDEBOARDS) ==="
 go run cmd/dataset/main.go extract goldfish \
   --reparse --parallel 64 \
-  2>&1 | tee ../../logs/reparse_goldfish_$(date +%Y%m%d).log
+  2>&1 | tee "../../logs/reparse_goldfish_$(date +%Y%m%d).log"
 echo "✅ Goldfish re-parsing complete"
 
 # Phase 5: Extract game data
 echo ""
 echo "=== PHASE 5: EXTRACT GAME DATA (FALLBACK) ==="
 cd tools/cache-extract
-echo "y" | go run main.go --only-games --workers 16 | tee ../../../logs/extract_games_$(date +%Y%m%d).log
+echo "y" | go run main.go --only-games --workers 16 | tee "../../../logs/extract_games_$(date +%Y%m%d).log"
 cd ../..
 echo "✅ Game data extraction complete"
 
 # Phase 6: Verify
 echo ""
 echo "=== PHASE 6: VERIFICATION ==="
-go run cmd/analyze-decks/main.go data-full/games/magic | tee ../../logs/analysis_final_$(date +%Y%m%d).log
+go run cmd/analyze-decks/main.go data-full/games/magic | tee "../../logs/analysis_final_$(date +%Y%m%d).log"
 
 # Phase 7: Export
 echo ""
 echo "=== PHASE 7: EXPORT WITH METADATA ==="
 go run cmd/export-hetero/main.go \
   data-full/games/magic \
-  ../../data/processed/decks_complete_$(date +%Y%m%d).jsonl
+  "../../data/processed/decks_complete_$(date +%Y%m%d).jsonl"
 
-DECK_COUNT=$(wc -l < ../../data/processed/decks_complete_$(date +%Y%m%d).jsonl)
+DECK_COUNT=$(wc -l < "../../data/processed/decks_complete_$(date +%Y%m%d).jsonl")
 
 echo ""
 echo "================================"

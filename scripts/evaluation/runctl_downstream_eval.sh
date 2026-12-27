@@ -146,9 +146,9 @@ case "$MODE" in
  echo ""
  echo "Please create manually and provide instance ID:"
  if [[ "$USE_EBS" == "true" ]]; then
- echo " $RUNCTL_BIN aws create --spot --data-volume-size $DATA_VOLUME_SIZE --iam-instance-profile EC2-SSM-InstanceProfile --key-name "${KEY_NAME:-decksage-dev}" $INSTANCE_TYPE"
+ echo " $RUNCTL_BIN aws create --spot --data-volume-size $DATA_VOLUME_SIZE --iam-instance-profile EC2-SSM-InstanceProfile --key-name \"${KEY_NAME:-decksage-dev}\" $INSTANCE_TYPE"
  else
- echo " $RUNCTL_BIN aws create --spot --iam-instance-profile EC2-SSM-InstanceProfile --key-name "${KEY_NAME:-decksage-dev}" $INSTANCE_TYPE"
+ echo " $RUNCTL_BIN aws create --spot --iam-instance-profile EC2-SSM-InstanceProfile --key-name \"${KEY_NAME:-decksage-dev}\" $INSTANCE_TYPE"
  fi
  echo " Then run: $0 aws <instance-id>"
  exit 1
@@ -158,7 +158,7 @@ case "$MODE" in
 
  # Wait for instance to be running
  echo " Waiting for instance to be running..."
- for i in {1..30}; do
+ for _ in {1..30}; do
  STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].State.Name' --output text 2>/dev/null || echo "unknown")
  if [[ "$STATE" == "running" ]]; then
  break
@@ -172,6 +172,7 @@ case "$MODE" in
  sleep 30 # Give user-data script time to format and mount volume
 
  # Check if volume is attached
+ # shellcheck disable=SC2016  # the backticks are JMESPath, not a command
  VOLUME_ID=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" --query 'Reservations[0].Instances[0].BlockDeviceMappings[?DeviceName==`/dev/sdf`].Ebs.VolumeId' --output text 2>/dev/null || echo "")
  if [[ -n "$VOLUME_ID" && "$VOLUME_ID" != "None" ]]; then
  echo " EBS volume attached: $VOLUME_ID"

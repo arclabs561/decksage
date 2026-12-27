@@ -85,7 +85,7 @@ echo ""
 
 # Sync to S3
 echo "Syncing to S3..."
-aws s3 cp "$OUTPUT" "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/$(basename $OUTPUT)" || {
+aws s3 cp "$OUTPUT" "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/$(basename "$OUTPUT")" || {
     echo "WARNING: Failed to sync to S3"
 }
 
@@ -102,4 +102,4 @@ echo "COMPLETE"
 echo "=" | tr -d '\n' | head -c 70 && echo
 echo "Output: $OUTPUT"
 echo "Size: $FINAL_SIZE queries"
-echo "Synced to S3: s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/$(basename $OUTPUT)"
+echo "Synced to S3: s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/$(basename "$OUTPUT")"

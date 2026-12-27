@@ -100,7 +100,7 @@ if [ -f "$DECK_FILE" ]; then
     # Check fields in stored file
     echo ""
     echo "Checking stored fields..."
-    python3 << PYEOF
+    if python3 << PYEOF
 import json
 from pathlib import Path
 
@@ -140,8 +140,7 @@ else:
     print("❌ Some fields missing")
     sys.exit(1)
 PYEOF
-
-    if [ $? -eq 0 ]; then
+    then
         echo "✅ All fields present in storage"
     else
         echo "❌ Fields missing in storage"
@@ -171,7 +170,7 @@ fi
 # Check export format
 echo ""
 echo "Checking exported format..."
-python3 - "$TEST_EXPORT" << 'PYEOF'
+if ! python3 - "$TEST_EXPORT" << 'PYEOF'
 import json, sys
 with open(sys.argv[1]) as fh:
     deck = json.loads(fh.readline())
@@ -194,8 +193,7 @@ else:
     print("❌ Export format incomplete")
     sys.exit(1)
 PYEOF
-
-if [ $? -ne 0 ]; then
+then
     exit 1
 fi
 
@@ -210,7 +208,7 @@ echo ""
 cd "$ML_DIR"
 
 echo "Testing Python utilities..."
-uv run python << 'PYEOF'
+if ! uv run python << 'PYEOF'
 from pathlib import Path
 from utils.data_loading import load_decks_jsonl, load_tournament_decks, deck_stats
 
@@ -246,8 +244,7 @@ else:
 
 print("\n✅ Python integration working")
 PYEOF
-
-if [ $? -ne 0 ]; then
+then
     exit 1
 fi
 

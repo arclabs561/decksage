@@ -25,6 +25,7 @@ echo "AWS EC2 Instances:"
 echo "-" | tr -d '\n' && printf '%.0s-' {1..69} && echo
 
 if command -v aws &> /dev/null; then
+    # shellcheck disable=SC2016  # the backticks are JMESPath, not a command
     aws ec2 describe-instances \
         --query 'Reservations[*].Instances[*].[InstanceId,State.Name,InstanceType,Tags[?Key==`Name`].Value|[0],LaunchTime]' \
         --output table 2>/dev/null || echo "  (AWS CLI not configured)"
@@ -37,6 +38,7 @@ echo
 # Check for training processes
 echo "Local Training Processes:"
 echo "-" | tr -d '\n' && printf '%.0s-' {1..69} && echo
+# shellcheck disable=SC2009  # the full ps line is what gets shown
 ps aux | grep -E "(train|embedding|pecan|hyperparam)" | grep -v grep | head -5 || echo "  No training processes found"
 
 echo

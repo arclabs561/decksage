@@ -43,7 +43,7 @@ ORIGIN_URL=$(git config --get remote.origin.url || true)
 
 git filter-repo --invert-paths --paths-from-file "$CONFIG" --force
 
-if [ -n "${ORIGIN_URL:-}" ] && ! git remote | grep -qx origin; then
+if [ -n "${ORIGIN_URL:-}" ] && ! git remote | grep -x origin > /dev/null; then
   git remote add origin "$ORIGIN_URL"
   git fetch origin --quiet 2>/dev/null || true
 fi

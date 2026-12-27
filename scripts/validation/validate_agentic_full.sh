@@ -16,7 +16,7 @@ echo ""
 
 # Run comprehensive agentic analysis
 uv run python -m src.ml.qa.validate_agentic --comprehensive \
-    --output experiments/agentic_validation_$(date +%Y%m%d_%H%M%S).json
+    --output "experiments/agentic_validation_$(date +%Y%m%d_%H%M%S).json"
 
 echo ""
 echo "=================================================="

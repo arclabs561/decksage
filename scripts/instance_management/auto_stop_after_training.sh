@@ -28,8 +28,8 @@ echo ""
 
 while true; do
     # Check for completion
-    GNN_EXISTS=$(s5cmd ls "$GNN_OUTPUT" 2>&1 | grep -q "gnn_graphsage.json" && echo "yes" || echo "no")
-    EVAL_EXISTS=$(s5cmd ls "$EVAL_OUTPUT" 2>&1 | grep -q "hybrid_evaluation_results.json" && echo "yes" || echo "no")
+    GNN_EXISTS=$(s5cmd ls "$GNN_OUTPUT" 2>&1 | grep "gnn_graphsage.json" > /dev/null && echo "yes" || echo "no")
+    EVAL_EXISTS=$(s5cmd ls "$EVAL_OUTPUT" 2>&1 | grep "hybrid_evaluation_results.json" > /dev/null && echo "yes" || echo "no")
 
     if [[ "$GNN_EXISTS" == "yes" ]] && [[ "$EVAL_EXISTS" == "yes" ]]; then
         echo "✓ Training complete! Waiting $WAIT_MINUTES minutes before stopping..."

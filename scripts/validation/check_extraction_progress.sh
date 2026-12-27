@@ -14,7 +14,7 @@ find data-full/games/yugioh -name "*.zst" 2>/dev/null | wc -l | awk '{printf "  
 du -sh data-full/games/yugioh 2>/dev/null | awk '{printf "  %s total size\n", $1}'
 echo ""
 echo "Processes:"
-ps aux | grep -E "(limitless|ygoprodeck)" | grep -v grep | wc -l | awk '{printf "  %d extraction processes running\n", $1}'
+pgrep -f "(limitless|ygoprodeck)" | wc -l | awk '{printf "  %d extraction processes running\n", $1}'
 echo ""
 echo "All Games:"
 du -sh data-full/games/* 2>/dev/null | sort

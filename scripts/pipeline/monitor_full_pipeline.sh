@@ -20,7 +20,7 @@ echo ""
 
 # Function to check if process is running
 check_training() {
- ps aux | grep -E "runctl.*train.*$INSTANCE_ID|train_hybrid.*$INSTANCE_ID" | grep -v grep > /dev/null
+ pgrep -f "runctl.*train.*$INSTANCE_ID|train_hybrid.*$INSTANCE_ID" > /dev/null
 }
 
 # Function to check S3 for training completion
@@ -31,7 +31,7 @@ check_training_complete() {
 
 # Function to check if evaluation is running
 check_evaluation() {
- ps aux | grep -E "runctl.*eval.*$INSTANCE_ID|eval_hybrid.*$INSTANCE_ID" | grep -v grep > /dev/null
+ pgrep -f "runctl.*eval.*$INSTANCE_ID|eval_hybrid.*$INSTANCE_ID" > /dev/null
 }
 
 # Step 1: Check training status

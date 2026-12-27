@@ -24,7 +24,7 @@ echo ""
 
 # Check S3 output
 echo "S3 Output:"
-aws s3 ls s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/downstream_evaluation_*.json 2>&1 | tail -5 || echo "  No output files found"
+aws s3 ls "s3://${DECKSAGE_S3_BUCKET:?Set DECKSAGE_S3_BUCKET to your bucket name}/experiments/downstream_evaluation_*.json" 2>&1 | tail -5 || echo "  No output files found"
 echo ""
 
 # Check running processes (if SSH available)

@@ -79,7 +79,7 @@ elif [ "$MODE" = "full" ]; then
  extract mtgtop8 \
  --pages 500 \
  --parallel 64 \
- 2>&1 | tee ../../logs/mtgtop8_scrape_$(date +%Y%m%d_%H%M%S).log
+ 2>&1 | tee "../../logs/mtgtop8_scrape_$(date +%Y%m%d_%H%M%S).log"
 
  # MTGGoldfish - full extraction
  echo ""
@@ -89,7 +89,7 @@ elif [ "$MODE" = "full" ]; then
  extract goldfish \
  --limit 2000 \
  --parallel 32 \
- 2>&1 | tee ../../logs/goldfish_scrape_$(date +%Y%m%d_%H%M%S).log
+ 2>&1 | tee "../../logs/goldfish_scrape_$(date +%Y%m%d_%H%M%S).log"
 
  # Deckbox - test
  echo ""
@@ -99,7 +99,7 @@ elif [ "$MODE" = "full" ]; then
  extract deckbox \
  --limit 100 \
  --parallel 16 \
- 2>&1 | tee ../../logs/deckbox_scrape_$(date +%Y%m%d_%H%M%S).log
+ 2>&1 | tee "../../logs/deckbox_scrape_$(date +%Y%m%d_%H%M%S).log"
 
  cd ../..
 

@@ -12,6 +12,7 @@ if [ ! -f "$EMBEDDINGS_PATH" ]; then
     echo "Error: Embeddings file not found: $EMBEDDINGS_PATH"
     echo ""
     echo "Available embeddings:"
+    # shellcheck disable=SC2012  # sizes are for people to read
     ls -lh data/embeddings/*.wv 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}' || echo "  (none found)"
     echo ""
     echo "Usage: $0 [path/to/embeddings.wv]"

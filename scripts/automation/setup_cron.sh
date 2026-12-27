@@ -26,14 +26,14 @@ CRON_DAILY="0 2 * * * cd $PROJECT_ROOT && $SCRIPT_DIR/daily_update.sh >> $PROJEC
 CRON_WEEKLY="0 2 * * 0 cd $PROJECT_ROOT && $SCRIPT_DIR/weekly_retrain.sh >> $PROJECT_ROOT/logs/cron_weekly.log 2>&1"
 
 # Check if already in crontab
-if crontab -l 2>/dev/null | grep -q "daily_update.sh"; then
+if crontab -l 2>/dev/null | grep "daily_update.sh" > /dev/null; then
  echo "Warning: Daily cron job already exists"
 else
  (crontab -l 2>/dev/null; echo "$CRON_DAILY") | crontab -
  echo "✓ Added daily update cron job (2 AM UTC daily)"
 fi
 
-if crontab -l 2>/dev/null | grep -q "weekly_retrain.sh"; then
+if crontab -l 2>/dev/null | grep "weekly_retrain.sh" > /dev/null; then
  echo "Warning: Weekly cron job already exists"
 else
  (crontab -l 2>/dev/null; echo "$CRON_WEEKLY") | crontab -

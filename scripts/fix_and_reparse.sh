@@ -13,8 +13,7 @@ echo "Finding plain JSON files..."
 
 # Process in batches to avoid command line length issues
 TOTAL=0
-BATCH=0
-find data-full/games/magic -name "*.zst" -type f | while read f; do
+find data-full/games/magic -name "*.zst" -type f | while read -r f; do
     if file "$f" 2>/dev/null | grep -q "JSON data"; then
         zstd -f --rm "$f" 2>/dev/null
         TOTAL=$((TOTAL + 1))
@@ -31,7 +30,7 @@ echo ""
 echo "Step 2: Re-parsing MTGTop8 (297K decks)..."
 go run cmd/dataset/main.go --bucket file://./data-full --log info extract mtgtop8 \
   --reparse --parallel 128 \
-  2>&1 | tee ../../logs/reparse_mtgtop8_complete_$(date +%Y%m%d_%H%M%S).log
+  2>&1 | tee "../../logs/reparse_mtgtop8_complete_$(date +%Y%m%d_%H%M%S).log"
 
 echo "✅ MTGTop8 re-parse complete"
 echo ""
@@ -40,14 +39,14 @@ echo ""
 echo "Step 3: Re-parsing Goldfish (16K decks)..."
 go run cmd/dataset/main.go --bucket file://./data-full --log info extract goldfish \
   --reparse --parallel 64 \
-  2>&1 | tee ../../logs/reparse_goldfish_complete_$(date +%Y%m%d_%H%M%S).log
+  2>&1 | tee "../../logs/reparse_goldfish_complete_$(date +%Y%m%d_%H%M%S).log"
 
 echo "✅ Goldfish re-parse complete"
 echo ""
 
 # Step 4: Verify
 echo "Step 4: Final verification..."
-go run cmd/analyze-decks/main.go data-full/games/magic | tee ../../logs/final_analysis_$(date +%Y%m%d).log
+go run cmd/analyze-decks/main.go data-full/games/magic | tee "../../logs/final_analysis_$(date +%Y%m%d).log"
 
 echo ""
 echo "================================"

@@ -15,12 +15,12 @@ echo ""
 
 # Step 1: Check dependencies
 echo "Step 1: Checking dependencies..."
-if ! uv pip list | grep -q "sentence-transformers"; then
+if ! uv pip list | grep "sentence-transformers" > /dev/null; then
  echo " Installing sentence-transformers..."
  uv pip install sentence-transformers
 fi
 
-if ! uv pip list | grep -q "torch"; then
+if ! uv pip list | grep "torch" > /dev/null; then
  echo " Installing PyTorch..."
  uv pip install torch torch-geometric
 fi

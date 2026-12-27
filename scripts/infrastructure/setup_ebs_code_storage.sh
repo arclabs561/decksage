@@ -49,7 +49,7 @@ echo "Code Directory: $CODE_DIR"
 echo ""
 
 # Check if volume is attached to instance
-if ! "$RUNCTL_BIN" aws ebs list 2>&1 | grep "$VOLUME_ID" | grep -q "$INSTANCE_ID"; then
+if ! "$RUNCTL_BIN" aws ebs list 2>&1 | grep "$VOLUME_ID" | grep "$INSTANCE_ID" > /dev/null; then
  echo "Warning: Volume $VOLUME_ID is not attached to instance $INSTANCE_ID"
  echo " Attaching now..."
  "$RUNCTL_BIN" aws ebs attach --instance-id "$INSTANCE_ID" "$VOLUME_ID" 2>&1
@@ -101,15 +101,6 @@ echo ""
 echo "Uploading code to EBS volume..."
 echo " This is a one-time operation. Future runs will reuse this code."
 echo ""
-
-# Use runctl's code sync but to EBS location
-# We'll sync code to the EBS-mounted directory
-SYNC_CMD="
-cd $CODE_DIR
-# Remove old code if exists
-rm -rf decksage 2>/dev/null || true
-mkdir -p decksage
-"
 
 # First, sync code normally, then move to EBS
 echo "Step 1: Syncing code to instance (temporary location)..."

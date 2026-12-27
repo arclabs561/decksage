@@ -8,8 +8,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 RUNCTL_BIN="${RUNCTL_BIN:-$PROJECT_ROOT/../runctl/target/release/runctl}"
 
-INSTANCE_ID="${1:-}"
-
 echo "======================================================================"
 echo "QUICK STATUS CHECK"
 echo "======================================================================"
@@ -35,6 +33,7 @@ fi
 
 # Check local training processes
 echo "Local Processes:"
+# shellcheck disable=SC2009  # the full ps line is what gets shown
 ps aux | grep -E "(train|embedding|eval)" | grep -v grep | head -5 || echo "  None running"
 echo ""
 

@@ -34,7 +34,6 @@ LOG_DIR="${LOG_DIR:-logs/daily}"
 mkdir -p "$LOG_DIR"
 DAY=$(date +%Y%m%d)
 LOG_FILE="$LOG_DIR/daily_update_${DAY}.log"
-JSON_LOG_FILE="$LOG_DIR/daily_update_${DAY}.jsonl"
 
 exec > >(tee -a "$LOG_FILE")
 exec 2>&1
