@@ -104,9 +104,13 @@ async function main() {
         path,
         gamePrompt(gameKey),
         CARD_GAME_RUBRIC,
-        { testType: 'visual-quality', anchors: gameAnchors },
+        {
+          testType: 'visual-quality',
+          anchors: gameAnchors,
+          provider: process.env.VLM_PROVIDER || 'openrouter',
+          model: process.env.VLM_MODEL || 'google/gemini-3.8-flash',
+        },
         { enforceZeroTolerance: false },
-        { provider: process.env.VLM_PROVIDER || 'openrouter', model: process.env.VLM_MODEL || 'google/gemini-3.8-flash' },
       );
 
       const score = result.score ?? 0;
