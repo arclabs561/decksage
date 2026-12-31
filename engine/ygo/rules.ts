@@ -274,11 +274,17 @@ export function rulebook(library: Library): Rulebook {
       chain: {
         commit: (w, e, g) => {
           w.create("", e.player, "chain", { item: e.item });
-          w.table({ activated: g.table.activated + 1 });
+          const activated: [number, number] = [...g.table.activated];
+          activated[e.player]++;
+          w.table({ activated });
         },
       },
       negate: {
-        commit: (w, e, g) => w.state(e.link, { item: { ...g.thing(e.link)!.state.item!, negated: true } }),
+        commit: (w, e, g) => {
+          const item = g.thing(e.link)!.state.item!;
+          w.state(e.link, { item: { ...item, negated: true } });
+          if (item.effect.once === "activation") w.table({ spent: g.table.spent.filter((key) => key !== item.spent) });
+        },
       },
       fade: { commit: (w, e) => w.remove(e.id) },
       attack: {

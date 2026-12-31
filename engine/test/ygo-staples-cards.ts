@@ -59,6 +59,7 @@ const OWN = new Map<string, Entry>([
   plain(of("LIGHT", monster("Dark Magician", 7, 2400, 2000, "Normal"))),
   plain(of("LIGHT", monster("Light", 4, 1200, 1000, "Normal"))),
   plain(of("EARTH", monster("Fighter", 4, 1600, 1000, "Normal"), "Warrior")),
+  plain(monster("Raidraptor Stand-In", 4, 500, 500, "Normal")),
   ["Meadow", { facts: spell("Meadow", "Field"), program: [{ kind: "card", stays: true, effect: { run: function* () {} } }] }],
 ]);
 export const CARDS = new Map<string, Entry>([...OLDER, ...OWN]);

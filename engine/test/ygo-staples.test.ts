@@ -411,3 +411,44 @@ test("Number 39: Utopia stops attacks for a material, and falls if attacked with
   const spent = table(me, { monster: ["Huge", "Huge", "Huge"] }).turns(2, ...make, hit, "0 yes", hit, "0 yes", hit);
   assert.ok(spent.names("grave", 0).includes(name));
 });
+
+test("an answer at the end of the battle lets attacks go on, if the other player gave it", () => {
+  const jar = { spell: [set("Jar of Greed")] };
+  assert.equal(play({ monster: ["Huge"] }, jar, "battle", "0 end battle", "1 activate:Jar of Greed", "Huge -> player").life[1], 5000);
+  refuses(() => play({ monster: ["Huge"], ...jar }, {}, "battle", "0 end battle", "0 activate:Jar of Greed", "Huge -> player"));
+});
+
+test("Gravity Bind stops an attack already declared, and Threatening Roar does not", () => {
+  const answered = (card: string) =>
+    play({ monster: ["Huge"] }, { spell: [set(card)] }, "battle", "Huge -> player", `1 activate:${card}`).life[1];
+  assert.deepEqual([answered("Gravity Bind"), answered("Threatening Roar")], [8000, 5000]);
+});
+
+test("a negated Ring of Destruction does not count towards one activation a turn", () => {
+  const rings = { spell: [set("Ring of Destruction"), set("Ring of Destruction")] };
+  const ring = "1 activate:Ring of Destruction";
+  assert.ok(play({ monster: ["Huge"], spell: [set("Solemn Judgment")] }, rings, ring, "0 activate:Solemn Judgment", ring));
+  refuses(() => play({ monster: ["Huge", "Small"] }, rings, ring, ring));
+});
+
+test("the hand is cut to six again if a discard brings a card back", () => {
+  const hand = ["Night Assailant", ...Array(6).fill("Small")];
+  const t = play({ hand, grave: ["Hane-Hane"] }, {}, "card:Night Assailant");
+  assert.equal(t.names("hand", 0).length, 6);
+});
+
+test("both players can respond again once a replay has a new target", () => {
+  const foe = { monster: ["Small"], grave: ["Wall"], spell: [set("Call of the Haunted"), set("Book of Moon")] };
+  const t = play({ monster: ["Huge"] }, foe, "battle", "Huge -> Small", "1 activate:Call of the Haunted",
+    "0 Huge -> Small", "1 activate:Book of Moon", "1 card:Huge");
+  assert.equal(t.life[1], 8000);
+  has(t, "monster", 1, "Small", "Wall");
+});
+
+test("once per turn starts again for a monster turned face-down and up", () => {
+  const name = "Raidraptor - Necro Vulture";
+  const me = { monster: [name, "Raidraptor Stand-In", "Raidraptor Stand-In"], hand: ["Book of Moon"], grave: ["Rank-Up-Magic Stand-In", "Rank-Up-Magic Stand-In"] };
+  const use = [`activate:${name}`, "card:Raidraptor Stand-In"];
+  refuses(() => play(me, {}, ...use, ...use));
+  assert.ok(play(me, {}, ...use, "0 pass", "activate:Book of Moon", `flip:${name}`, ...use));
+});

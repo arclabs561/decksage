@@ -96,6 +96,8 @@ export interface Item {
   readonly targets: readonly (readonly Id[])[];
   readonly event: Event | null;
   readonly negated: boolean;
+  /** What it spent of what can be done once a turn. */
+  readonly spent: string | null;
 }
 
 export type Speed = 1 | 2 | 3;
@@ -142,8 +144,8 @@ export interface Table {
   readonly lost: readonly { player: Player; reason: string }[];
   /** Things that can be done once a turn, and have been. */
   readonly spent: readonly string[];
-  /** How many effects have been activated so far. */
-  readonly activated: number;
+  /** How many effects each player has activated so far. */
+  readonly activated: readonly [number, number];
   /** What has happened that can be responded to now. */
   readonly recent: readonly Event[];
 }
@@ -239,8 +241,11 @@ export interface Effect {
   readonly targets?: readonly Target[];
   /** What cannot be activated in response to this. */
   readonly silences?: (s: Scope, answer: { id: Id; player: Player; card: boolean }) => boolean;
-  /** Once a turn for this card, or for every card with its name. */
-  readonly once?: "card" | "name";
+  /**
+   * Once a turn for this card, or for every card with its name. "activation" is for
+   * cards that can be activated once a turn by name: one that was negated does not count.
+   */
+  readonly once?: "card" | "name" | "activation";
   readonly run: (c: Act) => Play;
   /** A summon its player makes straight after this has resolved. */
   readonly afterwards?: Made;

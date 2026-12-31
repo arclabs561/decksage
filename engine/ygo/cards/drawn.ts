@@ -121,7 +121,7 @@ export const drawn = {
 
   "Restoration of the Monarchs": stays(
     {
-      once: "name",
+      once: "activation",
       targets: [inGrave((s, f, id) =>
         yours(s, id) && (f.atk === 2400 || f.atk === 2800) && f.def === 1000 && canSummon(s, id, "defence"))],
       run: function* (c) {

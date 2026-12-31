@@ -148,6 +148,39 @@ what doubling ATK and DEF means.
   (nothing stops those at zero), cards that ask what an effect will do (Ash Blossom,
   Stardust Dragon, Solemn Warning), tokens (Scapegoat), and dice (Snipe Hunter).
 
+### Both games read against their official rules (2026-12-30)
+
+Each engine was read against its publisher's rules by a reviewer who had to prove every
+difference with a run. `engine/core` did not change.
+
+Force of Will, Comprehensive Rules 13.2, six differences fixed:
+
+- A magic stone could be called after judgment (710.2).
+- The second player started without a will coin (1119). It pays for one will of no
+  colour. In Origin and Wanderer it should have a ruler's colour, which is not built.
+- Any draw from an empty deck lost the game, not only one in the draw phase (1202.2).
+- A ruler lost its counters, and stood up, as it went to the field or back (302.3).
+- "Becomes 400/400" was applied before older bonuses, not over them (909.3g). A test
+  here had expected the wrong answer. The example in 1129.4 settles it.
+- A regalia had to wait a turn to be rested for its ability (905.3).
+
+The Python player shares only the will coin, and has it now. A battle can by rule be
+started with nothing to attack with (704.1). That has no use, so it is not offered.
+
+Yu-Gi-Oh!, rulebook 10 and ygopro-core, six differences fixed:
+
+- An answer from the other player at the end of the Battle Step now goes back to it.
+- "Cannot attack" stops an attack already declared. "Cannot declare an attack" does not.
+- A negated activation does not count for "You can only activate 1 per turn".
+- The hand is cut to six again if a discard brings a card back.
+- Players can respond after a replay has a new target.
+- "Once per turn" starts again for a monster turned face-down and back up.
+
+519 of 520 situations now end the same as in ygopro-core.
+
+Open: whether a Counter Trap can answer a card activated during damage calculation.
+ygopro allows it, and Konami's Damage Step page does not say. Extra Links are refused.
+
 ## Consequences
 
 This adds TypeScript to a Python and Go repository. It does not replace the

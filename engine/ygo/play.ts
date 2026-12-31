@@ -98,8 +98,10 @@ export function* turn(g: Game): Play {
   yield* phase(g, "end");
   yield* g.do({ type: "expire", until: "end phase" });
   yield* window(g);
-  const hand = g.zone("hand", me);
-  if (hand.length > LARGEST_HAND) {
+  // What is discarded can bring a card back, so this is asked again.
+  for (;;) {
+    const hand = g.zone("hand", me);
+    if (hand.length <= LARGEST_HAND) break;
     const gone = yield* choose(g, me, "discard", hand, hand.length - LARGEST_HAND);
     yield* g.do(...gone.map((id) => ({ type: "move", id, to: "grave", how: "discard" }) as const));
     yield* window(g);
@@ -314,7 +316,8 @@ const onceKey = (g: Game, player: Player, { id, effect }: Use): string | null =>
   if (!effect.once) return null;
   const { name, abilities } = printed(g, id);
   const which = abilities.findIndex((a) => "effect" in a && a.effect === effect);
-  return `${player} ${effect.once === "name" ? name : id} ${which}`;
+  // Turned face-down and up again, a card counts as another one.
+  return `${player} ${effect.once === "card" ? `${id} ${g.known(id).since}` : name} ${which}`;
 };
 
 function usable(g: Game, player: Player, use: Use): boolean {
@@ -403,7 +406,7 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
       targets.push(yield* choose(g, player, "target", ids, least, t.most ?? least));
     }
     const there = onField(g.thing(source)?.zone);
-    const item: Item = { effect, source, card: use.card, stays, there, speed, targets, event, negated: false };
+    const item: Item = { effect, source, card: use.card, stays, there, speed, targets, event, negated: false, spent: key };
     yield* g.do({ type: "chain", player, item });
     return true;
   });
@@ -437,7 +440,7 @@ function* main(g: Game): Play<"battle" | "end"> {
       const { activated } = g.table;
       yield* window(g);
       // If anybody responds to that, the phase goes on.
-      if (g.table.activated > activated) continue;
+      if (g.table.activated !== activated) continue;
       return leave[at! - actions.length]!.kind as "battle" | "end";
     }
     yield* window(g, "open", yield* action.run());
@@ -676,18 +679,23 @@ function* battlePhase(g: Game): Play {
     const choices = controlled(g, me, "monster")
       .filter((id) => fights(g, id))
       .flatMap((id) => aims(g, id).map((target) => ({ id, target })));
-    if (!choices.length) break;
     const options = choices.map(({ id, target }) => aimed(g, me, id, target));
-    const [at] = yield* pick(me, "attack", [...options, { kind: "end", label: "end battle", data: {} }]);
+    const [at] = options.length
+      ? yield* pick(me, "attack", [...options, { kind: "end", label: "end battle", data: {} }]) : [0];
     const chosen = choices[at!];
-    if (!chosen) break;
+    if (!chosen) {
+      const before = g.table.activated[other(me)];
+      yield* window(g);
+      // If the other player responds to that, attacks can go on. ygopro does the same.
+      if (g.table.activated[other(me)] === before) return;
+      continue;
+    }
     yield* attack(g, chosen.id, chosen.target);
     const { last } = g.table.battle!;
     yield* g.do({ type: "battle over" });
     yield* window(g);
-    if (last) break;
+    if (last) return void (yield* window(g));
   }
-  yield* window(g);
 }
 
 const aimed = (g: Game, me: Player, id: Id, target: Id | null): Option => ({
@@ -697,12 +705,15 @@ const aimed = (g: Game, me: Player, id: Id, target: Id | null): Option => ({
 });
 
 function* attack(g: Game, id: Id, target: Id | null): Play {
-  const before = foes(g);
+  let before = foes(g);
   yield* g.do({ type: "attack", id, target });
-  yield* window(g);
-  if (g.table.battle!.negated || !fights(g, id)) return;
-  const now = foes(g);
-  if (now.length !== before.length || now.some((f) => !before.includes(f))) {
+  for (;;) {
+    yield* window(g);
+    const { negated, target: aim } = g.table.battle!;
+    if (negated || !fights(g, id) || !g.allows({ type: "damage step", id, target: aim })) return;
+    const now = foes(g);
+    if (now.length === before.length && now.every((f) => before.includes(f))) break;
+    before = now;
     // The other side's monsters changed, so the attack is chosen again.
     const again = aims(g, id, true);
     const stop = { kind: "stop", label: "do not attack", data: {} };

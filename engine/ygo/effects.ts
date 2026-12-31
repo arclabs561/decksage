@@ -92,6 +92,12 @@ export const forbid = <K extends Event["type"]>(type: K, when: When<K>): Forbid 
   when: (s, e) => e.type === type && when(s, e as EventOf<K>) && (!("id" in e) || reaches(s.g, s.self, e.id)),
 });
 
+/** For "cannot attack", which stops an attack already declared too. "Cannot declare an attack" does not. */
+export const cannotAttack = (test: (s: Scope, id: Id) => boolean): readonly Forbid[] => [
+  forbid("attack", (s, e) => test(s, e.id)),
+  forbid("damage step", (s, e) => test(s, e.id)),
+];
+
 /** Has something else happen in place of an event. */
 export const instead = <K extends Event["type"]>(
   type: K, when: When<K>, events: (s: Scope, e: EventOf<K>) => Play<readonly Event[]>,

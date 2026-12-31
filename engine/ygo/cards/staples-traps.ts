@@ -1,7 +1,7 @@
 // Traps that most players know.
 
 import {
-  burn, canDraw, cardActivated, destroy, destroyed, discardOne, banish, draw, faceUp, field, forbid,
+  burn, canDraw, cannotAttack, cardActivated, destroy, destroyed, discardOne, banish, draw, faceUp, field, forbid,
   isTrap, justNow, justSummoned, levelOf, monster, monsterActivated, negateAndDestroy, negateAttack,
   negateSummon, negates, once, other, payLife, printed, setFromHand, spellOrTrap, stays, target, theirAttacker, toHand,
   until, yours, yourTurn,
@@ -63,7 +63,7 @@ export const stapleTraps = {
   }),
 
   "Ring of Destruction": once({
-    once: "name",
+    once: "activation",
     if: (s) => !yourTurn(s),
     targets: [monster((s, f, id) => faceUp(s, id) && !yours(s, id) && (f.atk ?? 0) <= s.g.table.life[other(s.you)])],
     *run(c) {
@@ -122,6 +122,6 @@ export const stapleTraps = {
   }),
   "Jar of Greed": once({ if: (s) => canDraw(s, 1), run: (c) => draw(c) }),
 
-  "Gravity Bind": stays({}, forbid("attack", (s, e) => (levelOf(s, e.id) ?? 0) >= 4)),
+  "Gravity Bind": stays({}, ...cannotAttack((s, id) => (levelOf(s, id) ?? 0) >= 4)),
   "Royal Decree": stays({}, negates((s, f, id) => isTrap(f) && id !== s.self)),
 } satisfies Record<string, Program>;

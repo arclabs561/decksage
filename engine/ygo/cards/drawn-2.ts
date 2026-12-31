@@ -169,7 +169,7 @@ export const drawn2 = {
 
   "Evil Eye Domain - Pareidolia": stays(
     {
-      once: "name",
+      once: "activation",
       *run(c) {
         if (inDeck(c, isEvilEye) && (yield* may(c, "add a monster"))) yield* search(c, isEvilEye);
       },
@@ -188,7 +188,7 @@ export const drawn2 = {
   ),
 
   "Subsurface Stage Divers": once({
-    once: "name",
+    once: "activation",
     if: (s) => {
       const mine = field(s, s.you);
       const names = new Set(mine.map((id) => s.g.face(id).name));
