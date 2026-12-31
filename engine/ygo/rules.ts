@@ -101,6 +101,7 @@ export function rulebook(library: Library): Rulebook {
           return !g.thing(e.id) || (e.how === "cost" && g.thing(e.id)!.state.token !== undefined);
         case "doom":
         case "mark":
+        case "counter":
         case "keep":
           return !g.thing(e.id);
         case "turn over":
@@ -251,6 +252,12 @@ export function rulebook(library: Library): Rulebook {
           w.state(e.id, { marks: { ...marks, [e.by]: (marks[e.by] ?? 0) + e.change } });
         },
       },
+      counter: {
+        commit: (w, e, g) => {
+          const { counters = {} } = g.thing(e.id)!.state;
+          w.state(e.id, { counters: { ...counters, [e.what]: (counters[e.what] ?? 0) + e.change } });
+        },
+      },
       keep: {
         commit: (w, e, g) => {
           const keeps = [...(g.thing(e.id)!.state.keeps ?? [null, null])];
@@ -288,7 +295,7 @@ export function rulebook(library: Library): Rulebook {
       },
       "turn down": {
         commit: (w, e) => {
-          w.state(e.id, { down: true, pos: "defence", marks: {} });
+          w.state(e.id, { down: true, pos: "defence", marks: {}, counters: {} });
           // What was done to it for a while no longer applies, even if it is turned back up.
           w.renew(e.id);
         },

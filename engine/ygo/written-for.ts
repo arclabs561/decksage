@@ -226,4 +226,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Rivalry of Warlords": "8b27e4698cef85e0",
   "Evenly Matched": "d3066d327b9e3bf4",
   "Infinite Impermanence": "9a2bd3e8b1fa0aa7",
+  "Code A Ancient Ruins": "912465141befd0e7",
 };

@@ -64,11 +64,11 @@ export function observe(g: Duel, player: Player): Record<string, unknown> {
     const thing = g.thing(id)!;
     const own = thing.controller === player && thing.state.down;
     const { abilities: _, claimed: __, ...face } = own ? printed(g, id) : g.face(id);
-    const { down = false, pos, place, linked } = thing.state;
+    const { down = false, pos, place, linked, counters } = thing.state;
     const materials = g.all("material")
       .filter((m) => g.thing(m)!.state.linked === id).map((m) => g.face(m).name);
     // The id last, because a card's facts can come with the number their database gives it.
-    return { ...face, down, pos, place, linked, materials, id };
+    return { ...face, down, pos, place, linked, counters, materials, id };
   };
   const side = (p: Player) => {
     const cards = (zone: Zone) => controlled(g, p, zone).map(show);

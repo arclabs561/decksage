@@ -62,6 +62,14 @@ export const then = <K extends Event["type"]>(
   type: K, when: When<K>, run: (c: Act) => Play,
 ): Trigger => ({ ...on(type, when, { run }), quiet: true });
 
+/** What happens at once whenever such cards are destroyed, once for all that are destroyed together. */
+export const whenDestroyed = (test: (s: Scope, face: Face, id: Id) => boolean, run: (c: Act) => Play): Trigger => ({
+  ...then("destroy all", () => true, run),
+  // Ones that are banished instead of going to the graveyard are not destroyed as a group.
+  when: (s, e) => (e.type === "destroy all" ? e.ids : e.type === "destroy" && e.to === "banished" && !e.battle ? [e.id] : [])
+    .some((id) => !s.g.thing(id) && test(s, s.g.face(id), id)),
+});
+
 export const flip = (effect: Effect, optional = false): Trigger =>
   on("flip", (s, e) => e.id === s.self, effect, { optional });
 
@@ -671,6 +679,25 @@ export function* mark(s: Scope, id: Id, change = 1): Play<number> {
 }
 /** How many this card has counted on a card. */
 export const marks = (s: Scope, id: Id): number => s.g.thing(id)?.state.marks?.[s.self] ?? 0;
+
+export const counters = (s: Scope, id: Id, what: string): number => s.g.thing(id)?.state.counters?.[what] ?? 0;
+export function* placeCounter(s: Scope, id: Id, what: string): Play {
+  yield* s.g.do({ type: "counter", id, what, change: 1 });
+}
+/** Removes so many counters of one kind from cards on the field, whoever has them. */
+export const removeCounters = (what: string, count: number): Cost => {
+  const there = (s: Scope) => [...s.g.all("monster"), ...s.g.all("spell")].filter((id) => counters(s, id, what) > 0);
+  return {
+    can: (s) => there(s).reduce((sum, id) => sum + counters(s, id, what), 0) >= count,
+    *pay(s) {
+      for (let i = 0; i < count; i++) {
+        for (const id of yield* choose(s, "remove counter", there(s))) {
+          yield* s.g.do({ type: "counter", id, what, change: -1 });
+        }
+      }
+    },
+  };
+};
 
 export function* winDuel(s: Scope): Play {
   yield* s.g.do({ type: "lose", player: other(s.you), reason: printed(s.g, s.self).name });

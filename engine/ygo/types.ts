@@ -82,6 +82,8 @@ export interface State {
   readonly proper?: boolean;
   /** What effects have counted on it, by the card that counts. */
   readonly marks?: Readonly<Record<Id, number>>;
+  /** Counters on it, by the letter or name on them. Any card can use those of the same kind. */
+  readonly counters?: Readonly<Record<string, number>>;
   /** Whether a spell or trap was Set when it was activated. */
   readonly opened?: boolean;
   /** What each player goes on having, on a card that lets them have one kind of monster. */
@@ -206,6 +208,7 @@ export type Event =
   | { type: "destroy"; id: Id; battle?: boolean; to?: Zone }
   | { type: "doom"; id: Id; saved?: boolean }
   | { type: "mark"; id: Id; by: Id; change: number }
+  | { type: "counter"; id: Id; what: string; change: number }
   | { type: "keep"; id: Id; player: Player; what: string | null }
   | { type: "damage"; player: Player; amount: number; source: Id; battle?: boolean }
   | { type: "life"; player: Player; change: number }

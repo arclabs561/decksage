@@ -1,0 +1,53 @@
+// The third ten cards drawn at random, one property at a time.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Player, Zone } from "../ygo/types.ts";
+import type { Start } from "./ygo-table.ts";
+import { Table, guard, set } from "./ygo-table.ts";
+import { CARDS } from "./ygo-drawn-3-cards.ts";
+
+const long = (turns: number, me: Start, foe: Start, ...choices: string[]): Table =>
+  new Table(me, foe, CARDS).turns(turns, ...choices);
+const play = (me: Start, foe: Start, ...choices: string[]): Table => long(1, me, foe, ...choices);
+const refuses = (run: () => unknown) => assert.throws(run, /never came up/);
+const has = (t: Table, zone: Zone, player: Player, ...names: string[]) =>
+  assert.deepEqual(t.g.all(zone).filter((id) => t.g.thing(id)!.controller === player)
+    .map((id) => t.g.known(id).card).toSorted(), names.toSorted());
+const use = (name: string) => `activate:${name}`;
+const yes = (name: string) => `yes:use ${name}`;
+const BROOM = "Broom", REBORN = "Monster Reborn";
+export { guard, set, yes };
+
+const RUINS = "Code A Ancient Ruins", ALIEN = "Alien Scout", GIANT = "Alien Giant";
+const counted = (t: Table, name: string, zone: Zone = "spell") => t.g.thing(t.find(name, zone))!.state.counters?.["A"] ?? 0;
+
+test("Code A counts one for face-up Alien monsters destroyed together, whoever had them", () => {
+  assert.equal(counted(play({ spell: [RUINS], hand: ["Dark Hole"], monster: [ALIEN] }, { monster: [GIANT] }, use("Dark Hole")), RUINS), 1);
+  assert.equal(counted(play({ spell: [RUINS], monster: ["Slayer"] }, { monster: [GIANT] }, use("Slayer")), RUINS), 1);
+  assert.equal(counted(play({ spell: [RUINS], monster: ["Huge"] }, { monster: [GIANT] }, "battle", `Huge -> ${GIANT}`), RUINS), 1);
+});
+
+test("Code A does not count face-down or other monsters, or an Alien that left another way", () => {
+  assert.equal(counted(play({ spell: [RUINS], monster: ["Slayer"] }, { monster: [set(GIANT)] }, use("Slayer")), RUINS), 0);
+  assert.equal(counted(play({ spell: [RUINS], monster: ["Slayer"] }, { monster: ["Small"] }, use("Slayer")), RUINS), 0);
+  assert.equal(counted(play({ spell: [RUINS], monster: ["Alien Wall", "Small"], hand: ["Dark Hole"] }, {}, use("Dark Hole")), RUINS), 0);
+  assert.equal(counted(play({ spell: [RUINS], monster: [ALIEN], hand: ["Jinzo"] }, {}, "summon:Jinzo"), RUINS), 0);
+});
+
+test("two A-Counters from any cards on the field bring back an Alien, once a turn", () => {
+  const start = (own: number, theirs: number) => {
+    const t = new Table({ spell: [[RUINS, { counters: { A: own } }]], grave: [ALIEN, GIANT] },
+      { monster: [["Small", { counters: { A: theirs } }]] }, CARDS);
+    return t;
+  };
+  const both = start(1, 1).turns(1, use(RUINS), `card:${GIANT}`);
+  has(both, "monster", 0, GIANT);
+  assert.deepEqual([counted(both, RUINS), counted(both, "Small", "monster")], [0, 0]);
+  const some = start(3, 1).turns(1, use(RUINS), "card:Small");
+  assert.deepEqual([counted(some, RUINS), counted(some, "Small", "monster")], [2, 0]);
+  refuses(() => start(1, 0).turns(1, use(RUINS)));
+  // The Alien has to be in one's own graveyard.
+  refuses(() => play({ spell: [[RUINS, { counters: { A: 2 } }]] }, { grave: [ALIEN] }, use(RUINS)));
+  refuses(() => start(4, 0).turns(1, use(RUINS), use(RUINS)));
+});
