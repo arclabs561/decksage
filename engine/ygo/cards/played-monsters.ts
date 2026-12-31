@@ -2,10 +2,10 @@
 
 import {
   banish, banishFromGrave, banishThis, beats, beaten, bringFromDeck, burn, canSummon, canSummonFromDeck, cannotAttack,
-  cardInGrave, cardOnField, change, changePosition, choose, destroy, discard, discardA, discardAtRandom, discardOne,
+  cardInGrave, cardOnField, change, changePosition, choose, chosenBelow, destroy, discard, discardA, discardAtRandom, discardOne,
   discardThisToGrave, draw, faceUp, field, flip, forbid, gain, giveUp, grave, inDeck, inDeckToSummon, inGrave, instead, isMonster,
-  levelOf, mainPhase, mark, marks, may, mill, monster, named, negateAndDestroy, negateAttack, negateSummon, on, onField,
-  other, payDeck, payLife, pickNumber, plus, printed, robs, search, sendThis, sentToGrave, silence, spellOrTrap, staysSame,
+  levelOf, mainPhase, mark, marks, may, mill, monster, monsterActivated, named, negateAndDestroy, negateAttack, negateSummon, noSpecials, on, onField,
+  other, payDeck, payLife, pickNumber, plus, printed, robs, search, sendThis, sentToGrave, silence, specialSummoned, spellOrTrap, staysSame,
   summon, summonFromDeck, summonedBy, synchro, target, targeted, then, toHand, tribute, tributeSummoned, until, whose, yourEnd,
   yours, yourTurn,
 } from "../effects.ts";
@@ -325,6 +325,28 @@ export const playedMonsters = {
         run: (c) => negateSummon(c),
       },
     },
+  ],
+  "Doomcaliber Knight": [
+    only("normal"),
+    {
+      kind: "use",
+      effect: {
+        speed: 2,
+        during: ["open", "damage", "calculation"],
+        forced: true,
+        if: (s) => monsterActivated(s) !== undefined,
+        cost: tribute((s, _, id) => id === s.self),
+        // Of two that answer one effect, only the one right after it negates anything.
+        *run(c) {
+          const below = monsterActivated(c);
+          if (chosenBelow(c, below)) yield* negateAndDestroy(c, below);
+        },
+      },
+    },
+  ],
+  "Fossil Dyna Pachycephalo": [
+    ...noSpecials(() => true),
+    flip({ run: (c) => destroy(c, everyone(c).filter((id) => specialSummoned(c, id))) }),
   ],
   "Plaguespreader Zombie": [{
     kind: "use",

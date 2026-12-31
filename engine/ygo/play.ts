@@ -159,7 +159,7 @@ function* settle(g: Game): Play<Fired[]> {
       if (again) continue;
       if (!f.ability.quiet) waiting.push(f);
       else {
-        const act: Act = { g, self: f.source, you: f.you, event: f.event, targets: [] };
+        const act: Act = { g, self: f.source, you: f.you, event: f.event, targets: [], declared: null };
         yield* carryOut(act, f.ability.effect);
       }
     }
@@ -235,8 +235,16 @@ function* respond(g: Game): Play {
   const top = g.all("chain").at(-1);
   let player = top === undefined ? g.table.active : other(g.thing(top)!.controller);
   for (let passes = 0; passes < 2; player = other(player)) {
-    const uses = responses(g, player);
     let added = false;
+    // What has to be activated goes first, before anyone chooses to respond.
+    const must = [g.table.active, other(g.table.active)].flatMap((p) =>
+      responses(g, p).filter((u) => u.effect.forced).map((use) => ({ p, use })))[0];
+    if (must && (yield* activate(g, must.p, must.use))) {
+      player = must.p;
+      passes = 0;
+      continue;
+    }
+    const uses = responses(g, player).filter((u) => !u.effect.forced);
     if (uses.length) {
       const pass = { kind: "pass", label: "pass", data: {} };
       const options = [pass, ...uses.map((u) => card(g, u.id, player, "activate"))];
@@ -287,7 +295,7 @@ function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
   if (here && g.face(self).negated) return false;
   const s: Scope = { g, self, you };
   const targets = item.targets.map((ids, i) => ids.filter((id) => legal(s, item.effect.targets![i]!, id)));
-  const act: Act = { ...s, event: item.event, targets };
+  const act: Act = { ...s, event: item.event, targets, declared: item.declared };
   yield* carryOut(act, item.effect);
   return true;
 }
@@ -385,6 +393,12 @@ function responses(g: Game, player: Player): Use[] {
   return uses(g, player).filter((u) => u.speed >= least && !silenced(u) && usable(g, player, u));
 }
 
+function* declare(g: Game, player: Player): Play<string> {
+  const { names } = g.table;
+  const options = names.map((name) => ({ kind: "name", label: name, data: {} }));
+  return names[(yield* pick(player, "declare", options))[0]!]!;
+}
+
 function* activate(g: Game, player: Player, use: Use): Play<boolean> {
   const { effect, event, stays, speed } = use;
   return yield* g.attempt(function* () {
@@ -406,8 +420,11 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
       if (ids.length < least) return false;
       targets.push(t.every ? ids : yield* choose(g, player, "target", ids, least, t.most ?? least));
     }
+    const declared = effect.declares ? yield* declare(g, player) : null;
     const there = onField(g.thing(source)?.zone);
-    const item: Item = { effect, source, card: use.card, stays, there, speed, targets, event, negated: false, spent: key };
+    const item: Item = {
+      effect, source, card: use.card, stays, there, speed, targets, event, negated: false, spent: key, declared,
+    };
     yield* g.do({ type: "chain", player, item });
     return true;
   });

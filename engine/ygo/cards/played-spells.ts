@@ -1,8 +1,9 @@
 // Spells and traps named most often in Konami's reports of tournament games in 2009 and 2010.
 
 import {
-  banish, banishedCard, banishesInstead, canDraw, canSummon, cardOnField, choose, destroy, destroyed, discard, discardA, draw, faceUp, field,
-  forbid, grave, inDeck, inGrave, isMonster, isTrap, justSummoned, mill, monster, monsterRoom, named, negates, on, once,
+  banish, banishedCard, banishesInstead, canDraw, canSummon, cardOnField, choose, destroy, destroyed, discard, discardA, discardAtRandom, discardOne, draw, faceUp, field,
+  forbid, grave, inDeck, inGrave, isMonster, isTrap, justSummoned, mill, monster, monsterActivated, monsterRoom, named,
+  negateAndDestroy, negates, noSpecials, on, once,
   other, payDeck, payLife, printed, roomFor, search, sendToGrave, shuffleDeck, spellOrTrap, stays, summon, takeControl,
   target, then, toDeck, toHand, tribute, until, yours, yourTurn,
 } from "../effects.ts";
@@ -29,6 +30,13 @@ export const playedSpells = {
       every: true,
     }],
     *run(c) { yield* destroyed(c, target(c), "banished"); },
+  }),
+  "Saber Slash": once({
+    if: (s) => sabers(s) > 0 && slashed(s).length >= sabers(s),
+    *run(c) {
+      const many = sabers(c), there = slashed(c);
+      if (many && there.length >= many) yield* destroy(c, yield* choose(c, "destroy", there, many));
+    },
   }),
   "Giant Trunade": once({
     if: (s) => both(s, "spell").some((id) => id !== s.self),
@@ -73,9 +81,7 @@ export const playedSpells = {
     cost: {
       can: () => true,
       *pay(s) {
-        const special = (how: string) => !["normal", "set", "flip"].includes(how);
-        yield* until(s, "turn", forbid("attempt", (now, e) => e.player === now.you && special(e.how)));
-        yield* until(s, "turn", forbid("summon", (now, e) => e.as === now.you && special(e.how)));
+        for (const rule of noSpecials((now, player) => player === now.you)) yield* until(s, "turn", rule);
       },
     },
     *run(c) {
@@ -127,6 +133,21 @@ export const playedSpells = {
     fromHand: (s) => !field(s, s.you, "spell").length && field(s, other(s.you), "spell").length > 1,
     effect: { targets: [spellOrTrap((s, _, id) => faceUp(s, id))], run: (c) => destroy(c, target(c)) },
   }],
+  "Mind Crush": once({
+    if: (s) => s.g.zone("hand", s.you).length > 0 && s.g.zone("hand", other(s.you)).length > 0,
+    declares: true,
+    *run(c) {
+      const named = c.g.zone("hand", other(c.you)).filter((id) => printed(c.g, id).name === c.declared);
+      if (named.length) yield* discard(c, named);
+      else yield* discardAtRandom(c, c.you);
+    },
+  }),
+  "Divine Wrath": once({
+    during: ["open", "damage", "calculation"],
+    if: (s) => monsterActivated(s) !== undefined,
+    cost: discardOne,
+    run: (c) => negateAndDestroy(c, monsterActivated(c)!),
+  }),
   "Trap Dustshoot": once({
     if: (s) => s.g.zone("hand", other(s.you)).length > 3,
     *run(c) {
@@ -165,6 +186,14 @@ export const playedSpells = {
     },
   }),
 } satisfies Record<string, Program>;
+
+/** How many cards Saber Slash destroys, and which it can choose from. */
+function sabers(s: Scope): number {
+  return field(s, s.you).filter((id) => faceUp(s, id) && isSaber(s.g.face(id)) && s.g.thing(id)!.state.pos === "attack").length;
+}
+function slashed(s: Scope): Id[] {
+  return [...both(s, "monster"), ...both(s, "spell")].filter((id) => id !== s.self && faceUp(s, id));
+}
 
 function lights(s: Scope): Id[] {
   return grave(s, s.you).filter((id) => isMonster(s.g.face(id)) && s.g.face(id).attribute === "LIGHT");

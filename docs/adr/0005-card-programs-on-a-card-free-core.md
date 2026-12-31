@@ -199,6 +199,19 @@ ygopro allows it, and Konami's Damage Step page does not say. Extra Links are re
   Starlight Road, Royal Oppression, Solemn Warning. Tokens are still missing (Gorz,
   Dandylion).
 
+### A tournament final replayed (2026-12-30)
+
+- Five more cards of 2010, among them Doomcaliber Knight, Fossil Dyna Pachycephalo and
+  Mind Crush. The rulebook gained two things: effects that have to be activated, and
+  declaring a card name. A name has to be one the engine can play.
+- With them, the first duel of a championship final (2010-08-08) can be replayed as
+  Konami reported it, eight turns long. It ends 8000 to 1700, as in the report. The
+  replay uses real card facts, so it is kept with the private comparison.
+- 933 cards can now be played, 188 with a program. 734 of 735 situations end the same as
+  in ygopro-core.
+- When two Doomcaliber Knights answer one effect, only the first one's negation counts.
+  A ruling page kept by players says so, and ygopro-core agrees.
+
 ## Consequences
 
 This adds TypeScript to a Python and Go repository. It does not replace the

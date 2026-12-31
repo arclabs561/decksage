@@ -32,6 +32,8 @@ const MONSTERS: readonly Facts[] = [
   sworn("Jain, Lightsworn Paladin", 4, 1700),
   of("LIGHT", "Dragon", monster("Judgment Dragon", 8, 2900, 2500, E)),
   of("LIGHT", "Thunder", monster("Thunder King Rai-Oh", 4, 1700, 700, E)),
+  of("DARK", "Fiend", monster("Doomcaliber Knight", 4, 1800, 1700, E)),
+  of("EARTH", "Rock", monster("Fossil Dyna Pachycephalo", 4, 1100, 1200, E, "Flip")),
   of("DARK", "Zombie", monster("Plaguespreader Zombie", 2, 300, 300, E, T)),
   of("EARTH", "Warrior", monster("Goyo Guardian", 6, 2700, 1900, SYN, E)),
   of("WATER", "Sea Serpent", monster("Brionac, Dragon of the Ice Barrier", 6, 2200, 1300, SYN, E)),
@@ -54,10 +56,10 @@ const MONSTERS: readonly Facts[] = [
   of("WIND", "Plant", monster("Tytannial, Princess of Camellias", 8, 2700, 2500, E)),
 ];
 const KINDS: Readonly<Record<string, string>> = {
-  "Black Whirlwind": "Continuous", "Dimensional Fissure": "Continuous",
+  "Black Whirlwind": "Continuous", "Dimensional Fissure": "Continuous", "Divine Wrath": "Counter",
 };
 const TRAPS = new Set(["Bottomless Trap Hole", "Typhoon", "Trap Dustshoot", "Gottoms' Emergency Call",
-  "Icarus Attack", "Trap Stun", "Beckoning Light"]);
+  "Icarus Attack", "Trap Stun", "Beckoning Light", "Mind Crush", "Divine Wrath"]);
 
 const monsters = Object.entries<Program>(playedMonsters).map(([name, program]): [string, Entry] =>
   [name, { facts: MONSTERS.find((f) => f.name === name)!, program }]);
@@ -81,11 +83,11 @@ const extra = [...OWN].filter(([, { facts }]) => isExtra(facts)).map(([name]) =>
 const about = (words: readonly string[]): string[] =>
   main.filter((name) => words.some((w) => name.includes(w))).flatMap((name) => [name, name]);
 const THEMES: readonly (readonly string[])[] = [
-  ["X-Saber", "XX-Saber", "Emergency", "Rescue", "Cub", "Hamster", "Trunade", "Bottomless", "Duality"],
+  ["X-Saber", "XX-Saber", "Emergency", "Rescue", "Cub", "Hamster", "Trunade", "Bottomless", "Duality", "Slash"],
   ["Blackwing", "Whirlwind", "Icarus", "Honest", "Typhoon", "Mind Control", "Trap Stun", "Sarcophagus"],
   ["Lightsworn", "Judgment", "Brigade", "Recharge", "Beckoning", "Honest", "Gardna", "Avarice"],
-  ["Zombie", "Mezuki", "Old Bones", "Dark Armed", "Sorcerer", "Grepher", "Crow", "Burial", "Trooper", "Brain Control"],
-  ["Debris", "Weed", "Lonefire", "Tytannial", "Rai-Oh", "Earth Tuner", "Bright", "Fissure", "Dustshoot", "Ryko"],
+  ["Zombie", "Mezuki", "Old Bones", "Dark Armed", "Sorcerer", "Grepher", "Crow", "Burial", "Trooper", "Brain Control", "Doomcaliber", "Wrath"],
+  ["Debris", "Weed", "Lonefire", "Tytannial", "Rai-Oh", "Earth Tuner", "Bright", "Fissure", "Dustshoot", "Ryko", "Fossil", "Mind Crush"],
 ];
 export const deck = (theme: number): Setup => ({
   main: [...about(THEMES[theme]!), ...Array(12).fill("Small"), ...Array(6).fill("Cub")].slice(0, 45), extra,

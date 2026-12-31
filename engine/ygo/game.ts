@@ -3,7 +3,7 @@
 import { Game } from "../core/core.ts";
 import { Over, turn } from "./play.ts";
 import type { Library } from "./rules.ts";
-import { controlled, printed, rulebook } from "./rules.ts";
+import { controlled, isExtra, printed, rulebook } from "./rules.ts";
 import type { Game as Duel, Id, Play, Player, Setup, Ygo, Zone } from "./types.ts";
 import { other } from "./types.ts";
 
@@ -31,9 +31,12 @@ export function missing(library: Library, decks: readonly Setup[]): string[] {
 export function newGame(match: Match): Duel {
   const refused = missing(match.library, match.decks);
   if (refused.length) throw new Error(`no program for: ${refused.join("; ")}`);
+  const asks = match.decks.some((d) => d.main.some((name) =>
+    match.library.get(name)!.program!.some((a) => a.kind === "card" && a.effect.declares)));
+  const names = !asks ? [] : [...match.library].filter(([, e]) => e.program && !isExtra(e.facts)).map(([name]) => name).sort();
   return new Game<Ygo>(rulebook(match.library), {
     turn: 0, active: match.arranged?.first ?? 0, phase: "draw", moment: "open",
-    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, specials: [0, 0], placed: false, lost: [], spent: [], activated: [0, 0], recent: [],
+    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, specials: [0, 0], names, placed: false, lost: [], spent: [], activated: [0, 0], recent: [],
   }, match.seed);
 }
 
@@ -88,8 +91,8 @@ export function observe(g: Duel, player: Player): Record<string, unknown> {
     me: side(player),
     opponent: side(other(player)),
     chain: g.all("chain").map((id) => {
-      const { source, card, targets } = g.thing(id)!.state.item!;
-      return { name: g.face(source).name, card, targets, mine: g.thing(id)!.controller === player };
+      const { source, card, targets, declared } = g.thing(id)!.state.item!;
+      return { name: g.face(source).name, card, targets, declared, mine: g.thing(id)!.controller === player };
     }),
   };
 }

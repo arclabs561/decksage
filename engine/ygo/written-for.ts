@@ -185,4 +185,9 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Lonefire Blossom": "84f6dfb3d31f9d88",
   "Tytannial, Princess of Camellias": "123fe2f02b03252e",
   "Dimensional Fissure": "4f2a99c5601957e9",
+  "Saber Slash": "784e4ffbe571aa43",
+  "Mind Crush": "d9f502218d519582",
+  "Divine Wrath": "5072a62c8f360e4a",
+  "Doomcaliber Knight": "af84bf77f08fbe86",
+  "Fossil Dyna Pachycephalo": "f0168f313ee290fd",
 };

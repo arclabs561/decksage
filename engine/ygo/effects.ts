@@ -115,6 +115,13 @@ export const cannotAttack = (test: (s: Scope, id: Id) => boolean): readonly Forb
   forbid("damage step", (s, e) => test(s, e.id)),
 ];
 
+const isSpecial = (how: string): boolean => !["normal", "set", "flip"].includes(how);
+/** Such players cannot Special Summon. */
+export const noSpecials = (whom: (s: Scope, player: Player) => boolean): readonly Forbid[] => [
+  forbid("attempt", (s, e) => isSpecial(e.how) && whom(s, e.player)),
+  forbid("summon", (s, e) => isSpecial(e.how) && whom(s, e.as)),
+];
+
 /** Has something else happen in place of an event. */
 export const instead = <K extends Event["type"]>(
   type: K, when: When<K>, events: (s: Scope, e: EventOf<K>) => Play<readonly Event[]>,
@@ -289,7 +296,7 @@ export const faceUp = (s: Scope, id: Id): boolean => !s.g.thing(id)?.state.down;
 
 export const specialSummoned = (s: Scope, id: Id): boolean => {
   const how = s.g.thing(id)?.state.came?.how;
-  return how !== undefined && !["normal", "set", "flip"].includes(how);
+  return how !== undefined && isSpecial(how);
 };
 /** Whether a card belongs to a group of cards that share a word in their names. */
 export const named = (face: Face, word: string): boolean =>
@@ -512,6 +519,9 @@ export const monsterActivated = (s: Scope): Id | undefined => {
   const below = answered(s);
   return below !== undefined && !itemOf(s, below).card && kindsOf(s, below).includes("Monster") ? below : undefined;
 };
+
+/** The chain link this card answers, if that did not have to be activated for the same reason as this one. */
+export const chosenBelow = (s: Scope, link: Id | undefined): link is Id => link !== undefined && !itemOf(s, link).effect.forced;
 
 /** The chain link this card answers, if it targets such a card. */
 export const targeted = (s: Scope, test: (id: Id) => boolean = () => true): Id | undefined => {

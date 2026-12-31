@@ -345,3 +345,53 @@ test("Gold Sarcophagus gives the card in the second Standby Phase after", () => 
   has(after(4), "banished", 0, "Huge");
   holds(after(5), "hand", 0, "Huge");
 });
+
+test("Doomcaliber Knight has to negate the first monster effect, even its own side's", () => {
+  const DK = "Doomcaliber Knight", LUM = "Lumina, Lightsworn Summoner", LYLA = "Lyla, Lightsworn Sorceress";
+  const me = { hand: ["Small"], grave: [LYLA] };
+  for (const [mine, theirs] of [[[LUM], [DK]], [[LUM, DK], []]]) {
+    const t = play({ ...me, monster: mine! }, { monster: theirs! }, use(LUM));
+    has(t, "monster", 0);
+    has(t, "monster", 1);
+  }
+  // Two answer the same effect together. The first negates it, and the second does nothing.
+  const both = play({ ...me, monster: [LUM, DK] }, { monster: [DK] }, use(LUM));
+  has(both, "monster", 0);
+  has(both, "monster", 1);
+  has(play({ hand: ["Pot of Greed"] }, { monster: [DK] }, use("Pot of Greed")), "monster", 1, DK);
+  refuses(() => play({ hand: ["Monster Reborn"], grave: [DK] }, {}, use("Monster Reborn")));
+});
+
+test("Fossil Dyna stops Special Summons, and destroys what came that way when flipped", () => {
+  const FD = "Fossil Dyna Pachycephalo";
+  refuses(() => play({ hand: ["Monster Reborn"], grave: ["Huge"] }, { monster: [FD] }, use("Monster Reborn")));
+  refuses(() => play({ monster: ["Earth Tuner", "Small"], extra: ["Black Rose Dragon"] }, { monster: [FD] }, "synchro:Black Rose Dragon"));
+  const t = play({ monster: [set(FD), "Middle"], hand: ["Monster Reborn"], grave: ["Huge"] }, {}, use("Monster Reborn"), `flip:${FD}`);
+  has(t, "monster", 0, FD, "Middle");
+});
+
+test("Mind Crush discards every copy of the declared card, or one of your own", () => {
+  const me = { hand: ["Small"], spell: [set("Mind Crush")] };
+  const foe = { hand: ["Pot of Greed", "Middle", "Pot of Greed"] };
+  has(play(me, foe, use("Mind Crush"), "name:Pot of Greed"), "hand", 1, "Middle");
+  const miss = play(me, foe, use("Mind Crush"), "name:Huge");
+  assert.equal(miss.names("hand", 1).length, 3);
+  assert.equal(miss.names("hand", 0).length, 1);
+  refuses(() => play(me, foe, use("Mind Crush"), "name:Goyo Guardian"));
+});
+
+test("Divine Wrath negates a monster's effect for a discard", () => {
+  const LUM = "Lumina, Lightsworn Summoner";
+  const me = { monster: [LUM], hand: ["Small"], grave: ["Lyla, Lightsworn Sorceress"] };
+  const t = play(me, { spell: [set("Divine Wrath")], hand: ["Wall"] }, use(LUM), "1 " + use("Divine Wrath"));
+  has(t, "monster", 0);
+  has(t, "grave", 1, "Divine Wrath", "Wall");
+  refuses(() => play(me, { spell: [set("Divine Wrath")] }, use(LUM), "1 " + use("Divine Wrath")));
+});
+
+test("Saber Slash destroys one face-up card for each X-Saber in Attack Position", () => {
+  const me = { monster: ["X-Saber Airbellum", guard("XX-Saber Emmersblade")], hand: ["Saber Slash"] };
+  const t = play(me, { monster: ["Huge", "Wall"] }, use("Saber Slash"), "card:Huge");
+  has(t, "monster", 0, "X-Saber Airbellum", "XX-Saber Emmersblade");
+  has(t, "monster", 1, "Wall");
+});

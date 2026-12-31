@@ -98,6 +98,8 @@ export interface Item {
   readonly negated: boolean;
   /** What it spent of what can be done once a turn. */
   readonly spent: string | null;
+  /** The card name its player declared. */
+  readonly declared: string | null;
 }
 
 export type Speed = 1 | 2 | 3;
@@ -141,6 +143,8 @@ export interface Table {
   readonly banished: number;
   /** The last turn on which each player Special Summoned. */
   readonly specials: readonly [number, number];
+  /** The card names that can be declared. Empty if no card in the duel asks for one. */
+  readonly names: readonly string[];
   /** Whether it matters to any card in the duel where others are, so that players are asked. */
   readonly placed: boolean;
   readonly lost: readonly { player: Player; reason: string }[];
@@ -236,6 +240,7 @@ export interface Act extends Scope {
   readonly event: Event | null;
   /** Targets that are still there and still legal, one list for each asked for. */
   readonly targets: readonly (readonly Id[])[];
+  readonly declared: string | null;
 }
 
 /** Text that uses the chain. */
@@ -254,6 +259,10 @@ export interface Effect {
    */
   readonly once?: "card" | "name" | "activation";
   readonly run: (c: Act) => Play;
+  /** It has to be activated when it can be, before anyone chooses to respond. */
+  readonly forced?: boolean;
+  /** Its player declares the name of a card that can be in a hand. */
+  readonly declares?: boolean;
   /** A summon its player makes straight after this has resolved. */
   readonly afterwards?: Made;
 }
