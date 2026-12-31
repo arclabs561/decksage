@@ -73,6 +73,7 @@ export const CARDS = new Map<string, Entry>([
         once: "card",
         targets: [inGrave((s, f, id) => yours(s, id) && f.level === 3 && canSummon(s, id))],
         summons: true,
+        takes: ["grave"],
         *run(c) {
           for (const id of target(c)) yield* summon(c, id, "attack");
         },

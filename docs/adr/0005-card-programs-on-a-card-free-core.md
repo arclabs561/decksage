@@ -234,9 +234,17 @@ ygopro allows it, and Konami's Damage Step page does not say. Extra Links are re
   played, 218 with a program. 951 of 953 situations end the same as in ygopro-core. Of the
   different cards in a match report, the engine can play 78% on average in 2009, 68% in
   2010 and 44% in 2011.
-- Still missing: a rule that keeps being checked (Gozen Match), the end of the Battle Phase
-  as a moment (Evenly Matched), effects that depend on the column (Infinite Impermanence),
-  and "missing the timing".
+- Then the rulebook gained four things for six more cards: saying where an effect may take
+  cards from (Ash Blossom, Ghost Belle), a limit that keeps being checked (Gozen Match,
+  Rivalry of Warlords), the end of the Battle Phase (Evenly Matched), and columns
+  (Infinite Impermanence). A spell or trap that stays now does so if only its effect was
+  negated. A Summon that is forbidden once its materials have left no longer stops the
+  duel with an error.
+- 969 cards can now be played, 224 with a program. 990 of 993 situations end the same. The
+  three others are Dharc, Anti-Spell Fragrance on a spell set the same turn, where we
+  follow the text, and Jinzo used as material under Vanity's Emptiness. There ygopro-core
+  finishes the Summon and we drop it, though the material is gone. No ruling was found.
+- Still missing: "missing the timing", Super Polymerization, and declaring a kind of card.
 
 ## Consequences
 

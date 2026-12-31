@@ -82,6 +82,7 @@ export const reacting = {
     {
       ...on("phase", () => true, {
         summons: true,
+        takes: ["grave"],
         if: (s) => canSummon(s, s.self),
         *run(c) { if (c.g.thing(c.self) && canSummon(c, c.self)) yield* summon(c, c.self); },
       }, { optional: true, zones: ["grave"] }),

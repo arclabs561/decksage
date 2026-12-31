@@ -100,6 +100,7 @@ export function rulebook(library: Library): Rulebook {
           return !g.thing(e.id) || (e.how === "cost" && g.thing(e.id)!.state.token !== undefined);
         case "doom":
         case "mark":
+        case "keep":
           return !g.thing(e.id);
         case "turn over":
           return !g.thing(e.id) || isLink(g.face(e.id));
@@ -109,9 +110,11 @@ export function rulebook(library: Library): Rulebook {
           // One in the hand is destroyed only when its own effect is negated.
           return !onField(g.thing(e.id)?.zone) && g.thing(e.id)?.zone !== "hand";
         case "attempt":
-          return (e.how === "normal" || e.how === "set") && !["normal", undefined].includes(only(g, e.id));
+          return ((e.how === "normal" || e.how === "set") && !["normal", undefined].includes(only(g, e.id))) ||
+            (e.how !== "set" && another(g, e.id, e.player));
         case "summon":
           return !g.thing(e.id) || !fits(g, e) || !places(g, e.as, "monster", e.id).length ||
+            (!e.down && e.how !== "set" && another(g, e.id, e.as)) ||
             (e.pos === "defence" && isLink(printed(g, e.id))) ||
             ((g.thing(e.id)!.zone !== "extra" || g.thing(e.id)!.state.up === true) &&
               !g.thing(e.id)!.state.proper && isExtra(printed(g, e.id)));
@@ -158,7 +161,10 @@ export function rulebook(library: Library): Rulebook {
             if (e.shuffle) w.shuffle("deck", player);
           }
           const names = e.decks.flatMap((deck) => [...deck.main, ...deck.extra]);
-          w.table({ placed: names.some((name) => faceOf(name).arrows?.length || isPendulum(faceOf(name))) });
+          w.table({ placed: names.some((name) => {
+            const face = faceOf(name);
+            return !!face.arrows?.length || isPendulum(face) || face.abilities.some((a) => a.kind === "columns");
+          }) });
           if (e.shuffle) w.table({ active: w.random(2) as Player });
         },
       },
@@ -244,6 +250,13 @@ export function rulebook(library: Library): Rulebook {
           w.state(e.id, { marks: { ...marks, [e.by]: (marks[e.by] ?? 0) + e.change } });
         },
       },
+      keep: {
+        commit: (w, e, g) => {
+          const keeps = [...(g.thing(e.id)!.state.keeps ?? [null, null])];
+          keeps[e.player] = e.what;
+          w.state(e.id, { keeps });
+        },
+      },
       damage: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, -e.amount) }) },
       life: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, e.change) }) },
       attempt: {
@@ -279,7 +292,7 @@ export function rulebook(library: Library): Rulebook {
           w.renew(e.id);
         },
       },
-      open: { commit: (w, e, g) => w.state(e.id, { down: false, arrived: g.table.turn }) },
+      open: { commit: (w, e, g) => w.state(e.id, { down: false, arrived: g.table.turn, opened: true }) },
       live: {
         commit: (w, e) => {
           w.state(e.id, { live: true });
@@ -334,7 +347,7 @@ export function rulebook(library: Library): Rulebook {
         commit: (w, e, g) =>
           w.table({ battle: { ...g.table.battle!, negated: true, ...(e.last ? { last: true } : {}) } }),
       },
-      "damage step": {},
+      "damage step": { commit: (w, _, g) => w.table({ battle: { ...g.table.battle!, stepped: true } }) },
       fought: { commit: (w, _, g) => w.table({ battle: { ...g.table.battle!, fought: true } }) },
       "battle over": {
         commit: (w) => {
@@ -375,6 +388,19 @@ export function rulebook(library: Library): Rulebook {
   }
   return book;
 }
+
+/** The cards in play that let each player have one kind of monster, and what each goes by. */
+export const limits = (g: Game): { id: Id; by: (face: Facts) => string | null }[] =>
+  // A card that is face-down shows no abilities.
+  g.all("spell").flatMap((id) => g.face(id).abilities.flatMap((a) =>
+    (a.kind === "one of" && g.rulebook.works(g.thing(id)!, a) ? [{ id, by: a.by }] : [])));
+
+/** Whether this monster is of another kind than those this player has face-up. */
+const another = (g: Game, id: Id, player: Player): boolean => limits(g).some(({ by }) => {
+  const kind = g.thing(id) && by(printed(g, id));
+  return !!kind && controlled(g, player, "monster")
+    .some((other) => other !== id && !g.thing(other)!.state.down && by(g.face(other)) !== kind);
+});
 
 /** The only way a monster can be summoned, if its text limits that. */
 export const only = (g: Game, id: Id): "normal" | "effect" | "procedure" | "procedure first" | undefined =>

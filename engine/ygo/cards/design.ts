@@ -27,6 +27,7 @@ export const design = {
   "Sangan": [
     sentToGrave({
       once: "name",
+      takes: ["deck"],
       run: function* (c) {
         const got = yield* search(c, (f) => isMonster(f) && f.atk !== null && f.atk <= 1500);
         if (got === undefined) return;
@@ -52,6 +53,7 @@ export const design = {
     {
       targets: [inGrave((s, _, id) => yours(s, id) && canSummon(s, id))],
       summons: true,
+      takes: ["grave"],
       run: function* (c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "attack");

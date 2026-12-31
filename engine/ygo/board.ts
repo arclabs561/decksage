@@ -18,6 +18,13 @@ const spot = (player: Player, place: number): string => {
   return player === 0 ? `${column},${row}` : `${4 - column},${2 - row}`;
 };
 
+/** The column of a spell or trap, as the first player sees it. A Field Spell is in none. */
+export const column = (g: Game, id: Id): number | undefined => {
+  const thing = g.thing(id);
+  if (thing?.zone !== "spell" || thing.state.place === undefined || thing.state.place === FIELD) return undefined;
+  return thing.controller === 0 ? thing.state.place : 4 - thing.state.place;
+};
+
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   "Top-Left": [-1, 1], Top: [0, 1], "Top-Right": [1, 1],
   Left: [-1, 0], Right: [1, 0],

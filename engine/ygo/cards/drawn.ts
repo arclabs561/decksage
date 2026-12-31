@@ -93,6 +93,7 @@ export const drawn = {
         if: (s) => linked(s) !== undefined && otherMyutants(s, linked(s)!).length > 0,
         cost: banishThis,
         summons: true,
+        takes: ["deck"],
         run: function* (c) {
           const was = linked(c)!;
           if (!(yield* sendToGrave(c, c.g.thing(was) ? [was] : []))) return;
@@ -126,6 +127,7 @@ export const drawn = {
       targets: [inGrave((s, f, id) =>
         yours(s, id) && (f.atk === 2400 || f.atk === 2800) && f.def === 1000 && canSummon(s, id, "defence"))],
       summons: true,
+      takes: ["grave"],
       run: function* (c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "defence");
@@ -169,6 +171,7 @@ export const drawn = {
       kind: "use",
       effect: {
         once: "card",
+        takes: ["grave"],
         cost: tribute((_, f) => named(f, "Raidraptor")),
         targets: [cardInGrave((s, f, id) => yours(s, id) && isSpell(f) && isRankUp(id, s))],
         run: function* (c) {
@@ -193,6 +196,7 @@ export const drawn = {
         speed: 2,
         if: (s) => mainPhase(s) && yourTurn(s) && waited(s),
         cost: banishThis,
+        takes: ["deck", "grave"],
         targets: [inGrave((s, f, id) => yours(s, id) && f.kinds.includes("Synchro"))],
         run: function* (c) {
           if (yield* toExtra(c, target(c))) yield* draw(c);

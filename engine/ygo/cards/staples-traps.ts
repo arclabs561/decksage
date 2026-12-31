@@ -96,6 +96,7 @@ export const stapleTraps = {
     run: (c) => negateAndDestroy(c, cardActivated(c, "Spell")!),
   }),
   "Dark Bribe": once({
+    takes: ["deck"],
     if: (s) => {
       const link = cardActivated(s);
       return link !== undefined && s.g.thing(link)!.controller !== s.you && canDraw(s, 1, other(s.you));
@@ -120,7 +121,7 @@ export const stapleTraps = {
       yield* burn(c, other(c.you), 500 * field(c, other(c.you)).length);
     },
   }),
-  "Jar of Greed": once({ if: (s) => canDraw(s, 1), run: (c) => draw(c) }),
+  "Jar of Greed": once({ if: (s) => canDraw(s, 1), takes: ["deck"], run: (c) => draw(c) }),
 
   "Gravity Bind": stays({}, ...cannotAttack((s, id) => (levelOf(s, id) ?? 0) >= 4)),
   "Royal Decree": stays({}, negates((s, f, id) => isTrap(f) && id !== s.self)),

@@ -81,6 +81,10 @@ export interface State {
   readonly proper?: boolean;
   /** What effects have counted on it, by the card that counts. */
   readonly marks?: Readonly<Record<Id, number>>;
+  /** Whether a spell or trap was Set when it was activated. */
+  readonly opened?: boolean;
+  /** What each player goes on having, on a card that lets them have one kind of monster. */
+  readonly keeps?: readonly (string | null)[];
   /** What a token is, since no card says so. */
   readonly token?: Facts;
   readonly item?: Item;
@@ -114,8 +118,11 @@ export type Made = "synchro" | "xyz" | "link" | "fusion";
 export type How = "normal" | "set" | "flip" | "special" | "pendulum" | Made;
 export type Phase = "draw" | "standby" | "main 1" | "battle" | "main 2" | "end";
 
-/** Which sort of response is open: any, only to a summon, or part of a damage step. */
-export type Moment = "open" | "summon" | "damage" | "calculation";
+/**
+ * Which sort of response is open: any, only to a summon, part of a damage step, or
+ * the end of the Battle Phase, where what can be used at any time still can be.
+ */
+export type Moment = "open" | "summon" | "damage" | "calculation" | "battle end";
 
 export interface Attempt {
   /** More than one only for a Pendulum Summon. */
@@ -128,6 +135,8 @@ export interface Attempt {
 export interface Battle {
   readonly attacker: Id;
   readonly target: Id | null;
+  /** Whether the damage step has started. */
+  readonly stepped?: boolean;
   /** Whether the damage has been worked out. */
   readonly fought?: boolean;
   readonly negated?: boolean;
@@ -194,6 +203,7 @@ export type Event =
   | { type: "destroy"; id: Id; battle?: boolean; to?: Zone }
   | { type: "doom"; id: Id; saved?: boolean }
   | { type: "mark"; id: Id; by: Id; change: number }
+  | { type: "keep"; id: Id; player: Player; what: string | null }
   | { type: "damage"; player: Player; amount: number; source: Id; battle?: boolean }
   | { type: "life"; player: Player; change: number }
   /** Trying to summon. Nothing has moved, and this can still be negated. */
@@ -285,6 +295,12 @@ export interface Effect {
   readonly destroys?: (c: Act) => { readonly from: readonly Id[]; readonly count?: number };
   /** Whether it includes a Special Summon, even one that might not happen. */
   readonly summons?: boolean;
+  /**
+   * Where it might take cards from, for cards that answer that. From a deck: to a hand, drawn
+   * or not, to the field as a summon, or to a graveyard. From a graveyard: to a hand or deck,
+   * to the field as a summon, or to banishment. What a cost takes does not count.
+   */
+  readonly takes?: readonly ("deck" | "grave")[];
   /** A summon its player makes straight after this has resolved. */
   readonly afterwards?: Made;
 }
@@ -321,6 +337,10 @@ export type Own =
   | { readonly kind: "synchro limit"; ok(s: Scope, made: Id, set: readonly Id[]): boolean }
   /** Can be summoned from the extra deck, with any one of these sets of monsters. */
   | { readonly kind: "made"; readonly how: Made; sets(s: Scope): readonly (readonly Id[])[] }
+  /** Each player can have face-up monsters of one kind only, going by what this names. */
+  | { readonly kind: "one of"; by(face: Facts): string | null }
+  /** Its text goes by columns, so in a duel with it players pick the places of their cards. */
+  | { readonly kind: "columns" }
   /** Can count as this many monsters when it is tributed for a summon. */
   | { readonly kind: "tribute"; readonly worth: number };
 

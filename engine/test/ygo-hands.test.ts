@@ -104,6 +104,73 @@ test("Ghost Ogre works once a turn", () => {
   refuses(() => twice(theirs(OGRE)));
 });
 
+// Summons whose materials were holding off a rule --------------------------------
+
+test("using Jinzo as material brings Vanity's Emptiness back, and nothing is summoned", () => {
+  const t = play({ monster: ["Jinzo"], spell: ["Vanity's Emptiness"], extra: ["Linker"] }, {}, "link:Linker");
+  has(t, "monster", 0);
+  has(t, "extra", 0, "Linker");
+});
+
+// Ash Blossom ---------------------------------------------------------------------
+
+const ASH = "Ash Blossom & Joyous Spring", TENKI = "Fire Formation - Tenki";
+
+test("Ash Blossom negates drawing, searching and summoning from the deck", () => {
+  has(play({ hand: ["Pot of Greed"] }, { hand: [ASH] }, use("Pot of Greed"), theirs(ASH)), "hand", 0, "Small");
+  const searched = play({ hand: [SEARCH], deck: ["Fighter", "Small"] }, { hand: [ASH] }, use(SEARCH), theirs(ASH));
+  has(searched, "hand", 0, "Small");
+  has(searched, "grave", 0, SEARCH);
+  has(play({ hand: [GUIDE], deck: ["Imp", "Small"] }, { hand: [ASH] }, `summon:${GUIDE}`, yes(GUIDE), theirs(ASH)),
+    "monster", 0, GUIDE);
+});
+
+test("Ash Blossom does not answer what takes nothing from the deck, and works once a turn", () => {
+  refuses(() => play({ hand: [REBORN], grave: ["Huge"] }, { hand: [ASH] }, use(REBORN), theirs(ASH)));
+  refuses(() => play({ hand: ["Dark Hole"] }, { monster: ["Small"], hand: [ASH] }, use("Dark Hole"), theirs(ASH)));
+  const twice = (...last: string[]) => play({ hand: ["Pot of Greed", "Pot of Greed"] }, { hand: [ASH, ASH] },
+    use("Pot of Greed"), theirs(ASH), use("Pot of Greed"), ...last);
+  has(twice(), "hand", 1, ASH);
+  refuses(() => twice(theirs(ASH)));
+});
+
+test("a Continuous Spell whose effect is negated stays, and what it does while it is there goes on", () => {
+  // The monster that would be added is a Beast-Warrior, so it would gain ATK itself.
+  const t = play({ hand: [TENKI], monster: ["XX-Saber Boggart Knight"] }, { hand: [ASH] }, use(TENKI), theirs(ASH));
+  has(t, "spell", 0, TENKI);
+  assert.equal(t.g.face(t.find("XX-Saber Boggart Knight", "monster")).atk, 1800);
+});
+
+// Ghost Belle ----------------------------------------------------------------------
+
+const BELLE = "Ghost Belle & Haunted Mansion";
+
+test("Ghost Belle negates the activation of what takes from a graveyard", () => {
+  const t = play({ hand: [REBORN], grave: ["Huge"] }, { hand: [BELLE] }, use(REBORN), theirs(BELLE));
+  has(t, "monster", 0);
+  has(t, "grave", 0, "Huge", REBORN);
+  // A card whose activation is negated leaves the field, even one that would have stayed.
+  const stayed = play({ spell: [set("Call of the Haunted")], grave: ["Huge"] }, { hand: [BELLE] },
+    use("Call of the Haunted"), theirs(BELLE));
+  has(stayed, "spell", 0);
+  has(stayed, "grave", 0, "Huge", "Call of the Haunted");
+});
+
+test("Ghost Belle does not answer what leaves graveyards alone, and works once a turn", () => {
+  refuses(() => play({ hand: ["Pot of Greed"] }, { hand: [BELLE] }, use("Pot of Greed"), theirs(BELLE)));
+  const twice = (...last: string[]) => play({ hand: [REBORN, REBORN], grave: ["Huge"] }, { hand: [BELLE, BELLE] },
+    use(REBORN), theirs(BELLE), use(REBORN), ...last);
+  has(twice(), "monster", 0, "Huge");
+  refuses(() => twice(theirs(BELLE)));
+});
+
+test("Ghost Belle works in the damage step", () => {
+  const t = play({ monster: ["Goyo Guardian"] }, { monster: ["Small"], hand: [BELLE] },
+    "battle", "Goyo Guardian -> Small", "yes:use Goyo Guardian", theirs(BELLE));
+  has(t, "monster", 0, "Goyo Guardian");
+  has(t, "grave", 1, "Small", BELLE);
+});
+
 // Droll & Lock Bird --------------------------------------------------------------
 
 test("after Droll & Lock Bird no card can be added from a deck to a hand", () => {

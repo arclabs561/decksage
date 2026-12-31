@@ -6,6 +6,7 @@ import type { Player, Zone } from "../ygo/types.ts";
 import type { Start } from "./ygo-table.ts";
 import { Table, guard, set } from "./ygo-table.ts";
 import { CARDS } from "./ygo-later-cards.ts";
+import { CARDS as WITH_TOKENS } from "./ygo-reacting-cards.ts";
 
 const play = (me: Start, foe: Start, ...choices: string[]): Table => new Table(me, foe, CARDS).turns(1, ...choices);
 const turns = (count: number, me: Start, foe: Start, ...choices: string[]): Table =>
@@ -21,6 +22,139 @@ const SKILL = "Breakthrough Skill", ONE = "One for One", PORT = "Emergency Telep
 const REBORN = "Monster Reborn";
 const SOUL = "Soul Charge", INSTANT = "Instant Fusion", TENKI = "Fire Formation - Tenki", DROP = "Forbidden Droplet";
 const MIRROR = "Moon Mirror Shield", COSMOS = "Macro Cosmos", SUN = "Helios - The Primordial Sun";
+
+// Gozen Match and Rivalry of Warlords -----------------------------------------
+
+const MATCH = "Gozen Match", WARLORDS = "Rivalry of Warlords";
+
+test("each player picks the one attribute to go on with, and the rest are sent away", () => {
+  // Small is DARK, Light is LIGHT.
+  const t = play({ monster: ["Small", "Light"], spell: [set(MATCH)] }, { monster: ["Small", "Light"] },
+    use(MATCH), "0 keep:LIGHT", "1 keep:DARK");
+  holds(t, "monster", 0, "Light");
+  holds(t, "grave", 0, "Small");
+  holds(t, "monster", 1, "Small");
+  holds(t, "grave", 1, "Light");
+});
+
+test("a monster of another attribute can be set but not summoned", () => {
+  const me = { monster: ["Light"], spell: [MATCH], hand: ["Small"], grave: ["Middle"] };
+  refuses(() => play(me, {}, "summon:Small"));
+  refuses(() => play({ ...me, hand: [REBORN] }, {}, use(REBORN)));
+  holds(play(me, {}, "set:Small"), "monster", 0, "face-down card");
+  holds(play({ ...me, hand: ["Light"] }, {}, "summon:Light"), "monster", 0, "Light");
+  holds(play({ ...me, spell: [MATCH, "Royal Decree"] }, {}, "summon:Small"), "monster", 0, "Small");
+});
+
+test("a player goes on with what they had, and is not asked", () => {
+  const t = play({ monster: ["Light"], spell: [MATCH], hand: ["Change of Heart"] }, { monster: ["Small"] },
+    use("Change of Heart"));
+  holds(t, "monster", 0, "Light");
+  holds(t, "grave", 1, "Small");
+  refuses(() => play({ monster: ["Light"], spell: [MATCH], hand: ["Change of Heart"] }, { monster: ["Small"] },
+    use("Change of Heart"), "keep:DARK"));
+});
+
+test("a monster an attack turns face-up stays until the damage is worked out", () => {
+  const t = play({ monster: ["Small"], spell: [MATCH] }, { monster: ["Light", set("Wall")] },
+    "battle", "Small -> face-down card");
+  assert.equal(t.life[0], 7000);
+  holds(t, "grave", 1, "Wall");
+});
+
+test("a Set Gozen Match does nothing", () => {
+  const t = play({ monster: ["Small", "Light"], spell: [set(MATCH)] }, {});
+  holds(t, "monster", 0, "Small");
+  holds(t, "monster", 0, "Light");
+});
+
+test("Rivalry of Warlords goes by the type of monster", () => {
+  // Small is a Fiend, Fighter a Warrior.
+  const t = play({ monster: ["Small", "Fighter"], spell: [set(WARLORDS)] }, {}, use(WARLORDS), "keep:Warrior");
+  holds(t, "monster", 0, "Fighter");
+  holds(t, "grave", 0, "Small");
+});
+
+// Evenly Matched ---------------------------------------------------------------
+
+const EVEN = "Evenly Matched";
+
+test("at the end of the Battle Phase the other player banishes face-down down to your number", () => {
+  const t = play({ monster: ["Small", "Middle", "Huge"] }, { spell: [set(EVEN)] },
+    "battle", "end battle", `1 ${use(EVEN)}`, "0 card:Small");
+  assert.equal(t.names("monster", 0).length, 1);
+  assert.equal(t.g.all("banished").length, 2);
+  assert.ok(t.g.all("banished").every((id) => t.g.thing(id)!.state.down));
+  holds(t, "grave", 1, EVEN);
+});
+
+test("what can be used at any time can answer at the end of the Battle Phase", () => {
+  const tools = "Seven Tools of the Bandit";
+  const t = play({ monster: ["Small", "Middle"], spell: [set(tools)] }, { spell: [set(EVEN)] },
+    "battle", "end battle", `1 ${use(EVEN)}`, `0 ${use(tools)}`);
+  assert.equal(t.names("monster", 0).length, 2);
+});
+
+test("Evenly Matched waits for the end of the Battle Phase, and for the other side to have more", () => {
+  const me = { monster: ["Small", "Middle"] };
+  // Activated before the attacks are over, one of them would not be made.
+  refuses(() => play(me, { spell: [set(EVEN)] }, `1 ${use(EVEN)}`));
+  refuses(() => play(me, { spell: [set(EVEN)] }, "battle", `1 ${use(EVEN)}`, "Small -> player"));
+  refuses(() => play({ monster: ["Small"] }, { spell: [set(EVEN)] }, "battle", "end battle", `1 ${use(EVEN)}`));
+});
+
+test("Evenly Matched comes from the hand only to an empty field, and counts itself", () => {
+  const from = (mine: string[], foe: Start) => play({ monster: mine }, foe, "battle", "end battle", `1 ${use(EVEN)}`);
+  const t = from(["Small", "Middle", "Huge"], { hand: [EVEN] });
+  assert.equal(t.names("monster", 0).length, 1);
+  refuses(() => from(["Small"], { hand: [EVEN] }));
+  refuses(() => from(["Small", "Middle", "Huge"], { hand: [EVEN], monster: ["Small"] }));
+});
+
+test("Evenly Matched cannot take tokens, which cannot be banished face-down", () => {
+  const t = new Table({ hand: ["Scapegoat"], monster: ["Small"] }, { spell: [set(EVEN)] }, new Map([...WITH_TOKENS, ...CARDS]))
+    .turns(1, use("Scapegoat"), "battle", "end battle", `1 ${use(EVEN)}`);
+  assert.deepEqual(t.names("monster", 0), Array(4).fill("Sheep Token"));
+  assert.deepEqual(t.g.all("banished").map((id) => t.g.known(id).card), ["Small"]);
+});
+
+// Infinite Impermanence --------------------------------------------------------
+
+const IMP = "Infinite Impermanence", POT = "Pot of Greed";
+const at = (name: string, place: number, down = false): [string, object] =>
+  [name, { place, ...(down ? { down, pos: "defence" } : {}) }];
+
+test("Infinite Impermanence negates a monster, from the hand if its player controls nothing", () => {
+  const me = { monster: ["Zapper"] };
+  holds(play(me, { monster: ["Huge"] }, use("Zapper")), "monster", 1, "Huge", false);
+  holds(play(me, { monster: ["Huge"], spell: [set(IMP)] }, `1 ${use(IMP)}`, use("Zapper")),
+    "monster", 1, "Huge");
+  holds(play({ monster: ["Zapper", "Huge"] }, { hand: [IMP] }, `1 ${use(IMP)}`, use("Zapper")), "monster", 0, "Huge");
+  refuses(() => play(me, { monster: ["Huge"], hand: [IMP] }, `1 ${use(IMP)}`));
+  refuses(() => play({ monster: ["Small"] }, { spell: [set(IMP)] }, `1 ${use(IMP)}`));
+});
+
+test("one that was Set negates the spells and traps across from it for the turn", () => {
+  // The other player's places are counted from their own side, so their second is your fourth.
+  const pot = (theirs: number, mine: number) => play({ monster: ["Zapper"], hand: [POT] },
+    { spell: [at(IMP, theirs, true)] }, `1 ${use(IMP)}`, use(POT), `place:spell ${mine}`);
+  assert.equal(pot(1, 3).names("hand", 0).length, 1);
+  assert.equal(pot(1, 1).names("hand", 0).length, 3);
+});
+
+test("one activated from the hand negates no column", () => {
+  const t = play({ monster: ["Zapper"], hand: [POT] }, { hand: [IMP] },
+    `1 ${use(IMP)}`, "1 place:spell 2", use(POT), "place:spell 2");
+  assert.equal(t.names("hand", 0).length, 3);
+});
+
+test("what is already in the column is negated, and only for the turn", () => {
+  const me = { monster: ["Zapper"], spell: [at(VOID, 2)], hand: [REBORN], grave: ["Huge"] };
+  const foe = { spell: [at(IMP, 2, true)] };
+  refuses(() => play(me, foe, use(REBORN)));
+  holds(play(me, foe, `1 ${use(IMP)}`, use(REBORN), "place:spell 0"), "monster", 0, "Huge");
+  refuses(() => turns(3, me, foe, `1 ${use(IMP)}`, "0 end", "1 end", use(REBORN)));
+});
 
 // Fiendish Chain ---------------------------------------------------------------
 

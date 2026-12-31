@@ -64,7 +64,7 @@ export const CARDS = new Map<string, Entry>([
   plain(wind(monster("Breeze", 3, 800, 700))),
   plain(knight(monster("Puppet King", 7, 2100, 1900))),
   plain(knight(monster("Other Knight", 7, 2000, 1900))),
-  ["Call Up", { facts: spell("Call Up"), program: once({ *run(c) { yield* search(c, () => true); } }) }],
+  ["Call Up", { facts: spell("Call Up"), program: once({ takes: ["deck"], *run(c) { yield* search(c, () => true); } }) }],
   ["Pointer", { facts: pointing("Pointer", 1200, "Bottom", "Top"), program: [linkWith(1)] }],
   ["Triple", { facts: pointing("Triple", 1300, "Left", "Bottom", "Right"), program: [linkWith(2)] }],
   ["Let Go", {
@@ -75,6 +75,7 @@ export const CARDS = new Map<string, Entry>([
     program: once({
       targets: [inGrave((s, _, id) => canSummon(s, id))],
       summons: true,
+      takes: ["grave"],
       *run(c) {
         for (const id of target(c)) yield* summon(c, id);
       },

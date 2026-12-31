@@ -1,9 +1,10 @@
 // Spells and traps played most in tournaments from 2011 on.
 
 import {
-  banish, banishThis, banishesInstead, beforeDamage, canSummon, canTurn, cannotAttack, change, changePosition, choose,
+  banish, banishThis, banishesInstead, beforeDamage, byColumns, canSummon, canTurn, cannotAttack, change, changePosition,
+  choose, columnOf,
   destroy, destroysAll, equip, faceUp, field, forbid, gainLife, inDeck, inGrave, isMonster, isSpell, levelOf, link,
-  linked, mark, marks, may, monster, monsterRoom, negates, noSpecials, on, once, other, payLife, pickNumber, plus,
+  linked, mark, marks, may, monster, monsterRoom, negates, noSpecials, on, once, oneOf, other, payLife, pickNumber, plus,
   printed, roomFor, search, shuffleDeck, stays, staysSame, summon, takeControl, target, then, toDeckTop, tribute,
   until, waited, yours, yourTurn,
 } from "../effects.ts";
@@ -61,6 +62,14 @@ const anyMonster = tribute(() => true);
 const theirs = (s: Scope): Id[] => field(s, other(s.you)).filter((id) => faceUp(s, id));
 const canTake = (s: Scope): boolean => anyMonster.can(s) && theirs(s).length > 0;
 const canSwitch = (s: Scope): boolean => theirs(s).some((id) => canTurn(s, id));
+
+/** What the other player controls that can be banished face-down, which a token cannot. */
+const banishable = (s: Scope): Id[] =>
+  [...field(s, other(s.you)), ...field(s, other(s.you), "spell")].filter((id) =>
+    !printed(s.g, id).kinds.includes("Token") &&
+    s.g.allows({ type: "move", id, to: "banished", how: "rule" }));
+const controls = (s: Scope, player: 0 | 1): number =>
+  field(s, player).length + field(s, player, "spell").length;
 
 /** Monsters in your hand or deck that could be Special Summoned and fit. */
 const summonable = (s: Scope, test: (s: Scope, id: Id) => boolean, without?: Id): Id[] =>
@@ -132,6 +141,46 @@ const rested = (s: Scope, id: Id, player: 0 | 1): boolean => {
 };
 
 export const laterSpells = {
+  "Gozen Match": stays({}, oneOf((f) => f.attribute)),
+  "Rivalry of Warlords": stays({}, oneOf((f) => f.race)),
+
+  "Evenly Matched": [{
+    kind: "card",
+    stays: false,
+    fromHand: (s) => controls(s, s.you) === 0 && controls(s, other(s.you)) > 1,
+    effect: {
+      during: ["battle end"],
+      // From the hand it also counts as yours, which needing two of theirs there allows for.
+      if: (s) => controls(s, other(s.you)) > controls(s, s.you) && banishable(s).length > 0,
+      *run(c) {
+        const many = controls(c, other(c.you)) - controls(c, c.you);
+        const there = banishable(c);
+        if (many < 1) return;
+        const gone = yield* choose(c, "banish", there, Math.min(many, there.length), many, other(c.you));
+        yield* c.g.do(...gone.map((id) => ({ type: "move", id, to: "banished", how: "rule", state: { down: true } }) as const));
+      },
+    },
+  }],
+
+  "Infinite Impermanence": [{
+    kind: "card",
+    stays: false,
+    fromHand: (s) => controls(s, s.you) === 0,
+    effect: {
+      targets: [monster((s, f, id) => !yours(s, id) && effectMonster.ok(s, id) && !f.negated)],
+      *run(c) {
+        for (const id of target(c)) {
+          const same = staysSame(c, id);
+          yield* until(c, "turn", negates((s, _, it) => same(s, it)));
+          const here = columnOf(c, c.self);
+          if (here === undefined || !c.g.known(c.self).state.opened) continue;
+          yield* until(c, "turn",
+            negates((s, _, it) => it !== c.self && columnOf(s, it) === here));
+        }
+      },
+    },
+  }, byColumns],
+
   "Fiendish Chain": stays(
     {
       targets: [effectMonster],
@@ -207,6 +256,7 @@ export const laterSpells = {
       },
     },
     summons: true,
+    takes: ["deck"],
     *run(c) {
       if (monsterRoom(c)) yield* summonOne(c, levelOne);
     },
@@ -215,6 +265,7 @@ export const laterSpells = {
   "Emergency Teleport": once({
     if: (s) => monsterRoom(s) && summonable(s, smallPsychic).length > 0,
     summons: true,
+    takes: ["deck"],
     *run(c) {
       if (!monsterRoom(c)) return;
       const found = yield* summonOne(c, smallPsychic);
@@ -246,6 +297,7 @@ export const laterSpells = {
     },
     targets: [{ ...inGrave((s, _, id) => revivable(s, id)), count: (s) => marks(s, s.self) }],
     summons: true,
+    takes: ["grave"],
     *run(c) {
       const there = target(c);
       const room = roomUpTo(c, there.length);
@@ -276,6 +328,7 @@ export const laterSpells = {
   "Fire Formation - Tenki": stays(
     {
       once: "activation",
+      takes: ["deck"],
       *run(c) {
         if (inDeck(c, smallBeastWarrior) && (yield* may(c, "add a card"))) yield* search(c, smallBeastWarrior);
       },
@@ -327,6 +380,7 @@ export const laterSpells = {
     on("move", (s, e) => e.now === s.self && e.to === "grave" && ["monster", "spell"].includes(e.from!) &&
       !s.g.known(e.id).state.down, {
       cost: payLife(() => 500),
+      takes: ["grave"],
       *run(c) {
         if (!c.g.thing(c.self)) return;
         if (yield* may(c, "place it on top")) yield* toDeckTop(c, [c.self]);
@@ -338,6 +392,7 @@ export const laterSpells = {
   "Macro Cosmos": stays(
     {
       summons: true,
+      takes: ["deck"],
       *run(c) {
         if (monsterRoom(c) && summonable(c, helios).length && (yield* may(c, "summon Helios"))) {
           yield* summonOne(c, helios);

@@ -3,7 +3,7 @@
 import type { Decision, Option } from "../core/core.ts";
 import { FIELD, freeScales, isLink, places } from "./board.ts";
 import {
-  controlled, inScale, isMonster, isPendulum, isSpell, isTrap, onField, printed,
+  controlled, inScale, isMonster, isPendulum, isSpell, isTrap, limits, onField, printed,
 } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
@@ -153,6 +153,7 @@ function* settle(g: Game): Play<Fired[]> {
     for (const e of broken(g)) {
       fixes.push(e.type === "control" ? { ...e, ...(yield* place(g, e.player, "monster", e.id)) } : e);
     }
+    fixes.push(...(yield* crowded(g)));
     const done = yield* g.do(...fixes);
     if (g.table.lost.length) throw new Over();
     if (!done.length && !g.anyFired) return waiting;
@@ -207,6 +208,33 @@ function broken(g: Game): Event[] {
     if (!fits) fixes.push({ type: "destroy", id });
   }
   return fixes;
+}
+
+/**
+ * What leaves where a player may have one kind of monster only. They go on with the
+ * kind they had, and pick one if that does not say.
+ */
+function* crowded(g: Game): Play<Event[]> {
+  const { battle, active } = g.table;
+  // A monster turned face-up by an attack stays until the damage has been worked out.
+  if (battle?.stepped && !battle.fought) return [];
+  const events: Event[] = [];
+  for (const { id, by } of limits(g)) {
+    for (const player of [active, other(active)]) {
+      const up = controlled(g, player, "monster").filter((m) => !g.thing(m)!.state.down);
+      const kinds = [...new Set(up.map((m) => by(g.face(m))!))];
+      const had = g.thing(id)!.state.keeps?.[player] ?? null;
+      let what = kinds.length > 1 ? had : kinds[0] ?? null;
+      if (kinds.length > 1 && (had === null || !kinds.includes(had))) {
+        const options = kinds.map((label) => ({ kind: "keep", label, data: {} }));
+        what = kinds[(yield* pick(player, "keep", options))[0]!]!;
+      }
+      if (what !== had) events.push({ type: "keep", id, player, what });
+      events.push(...up.filter((m) => by(g.face(m)) !== what && !events.some((e) => e.type === "move" && e.id === m))
+        .map((m) => ({ type: "move", id: m, to: "grave", how: "rule" }) as const));
+    }
+  }
+  return events;
 }
 
 /** Puts triggered effects on a new chain, in the order the rules give them. */
@@ -265,8 +293,9 @@ function* resolveChain(g: Game): Play<Fired[]> {
   for (let link = g.all("chain").at(-1); link !== undefined; link = g.all("chain").at(-1)) {
     const { state, controller: you } = g.thing(link)!;
     const item = state.item!;
-    const done = !item.negated && (yield* resolve(g, item, you));
-    if (item.card && (item.negated || !item.stays)) used.push(item.source);
+    const done = !item.refused && (yield* resolve(g, item, you));
+    // A card whose effect alone was negated was still activated, so one that stays does.
+    if (item.card && (item.refused || !item.stays)) used.push(item.source);
     yield* g.do({ type: "fade", id: link });
     waiting.push(...(yield* settle(g)));
     const last = !g.all("chain").length;
@@ -293,6 +322,7 @@ function* resolve(g: Game, item: Item, you: Player): Play<boolean> {
   const self = item.source;
   const here = onField(g.thing(self)?.zone);
   if (item.stays && here) yield* g.do({ type: "live", id: self });
+  if (item.negated) return false;
   // These do nothing once they are gone. Another spell that stays, like Swords, still does.
   const gone = item.there && !here;
   if (gone && (inScale(g.known(self)) || printed(g, self).kinds.some((k) => LASTING.includes(k)))) return false;
@@ -343,6 +373,7 @@ function usable(g: Game, player: Player, use: Use): boolean {
     g.allows({ type: "activate", id, player, card: use.card }) &&
     (use.event !== null || during.includes(moment) ||
       (use.speed === 3 && moment === "damage") ||
+      (moment === "battle end" && during.includes("open")) ||
       // Once something has responded to a summon, that can be responded to as usual.
       (moment === "summon" && during.includes("open") && g.all("chain").length > 0)) &&
     (key === null || !spent.includes(key)) &&
@@ -678,7 +709,9 @@ function* trySummon(
     yield* g.do(...events);
     return [];
   }
-  yield* g.do(...events.map(({ id }) => ({ type: "attempt", id, how, player }) as const));
+  const tried = yield* g.do(...events.map(({ id }) => ({ type: "attempt", id, how, player }) as const));
+  // What was paid can bring back a rule against it, as using Jinzo as material does.
+  if (!tried.length) return [];
   const held = yield* window(g, "summon");
   const { negated } = g.table.attempt!;
   yield* g.do({ type: "attempt over" });
@@ -712,6 +745,12 @@ const aims = (g: Game, id: Id, again = false): (Id | null)[] => {
 
 function* battlePhase(g: Game): Play {
   yield* phase(g, "battle");
+  yield* attacks(g);
+  yield* window(g, "battle end");
+}
+
+/** Attacks until the player stops, or something ends the Battle Phase. */
+function* attacks(g: Game): Play {
   yield* window(g);
   const me = g.table.active;
   for (;;) {

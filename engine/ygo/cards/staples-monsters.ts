@@ -11,7 +11,7 @@ import type { Face, Id, Program, Scope } from "../effects.ts";
 /** Brings a weak monster with this attribute from the deck when it is beaten. */
 const recruits = (attribute: string): Program => {
   const weak = (f: Face) => f.attribute === attribute && f.atk !== null && f.atk <= 1500;
-  return [beaten({ if: (s) => canSummonFromDeck(s, weak), summons: true, run: (c) => summonFromDeck(c, weak, "attack") })];
+  return [beaten({ if: (s) => canSummonFromDeck(s, weak), summons: true, takes: ["deck"], run: (c) => summonFromDeck(c, weak, "attack") })];
 };
 
 const theirMonster = monster((s, _, id) => !yours(s, id));
@@ -36,6 +36,7 @@ export const stapleMonsters = {
   "Witch of the Black Forest": [
     sentToGrave({
       once: "name",
+      takes: ["deck"],
       *run(c) {
         const got = yield* search(c, isWeak);
         if (got === undefined) return;
@@ -46,10 +47,10 @@ export const stapleMonsters = {
   ],
 
   "Magician of Faith": [
-    flip({ targets: [cardInGrave((s, f, id) => yours(s, id) && isSpell(f))], run: (c) => toHand(c, target(c)) }),
+    flip({ targets: [cardInGrave((s, f, id) => yours(s, id) && isSpell(f))], takes: ["grave"], run: (c) => toHand(c, target(c)) }),
   ],
   "Mask of Darkness": [
-    flip({ targets: [cardInGrave((s, f, id) => yours(s, id) && isTrap(f))], run: (c) => toHand(c, target(c)) }),
+    flip({ targets: [cardInGrave((s, f, id) => yours(s, id) && isTrap(f))], takes: ["grave"], run: (c) => toHand(c, target(c)) }),
   ],
   "Penguin Soldier": [
     flip({ targets: [{ ...monster(), most: 2 }], run: (c) => toHand(c, target(c)) }, true),
@@ -60,11 +61,13 @@ export const stapleMonsters = {
     flip({ targets: [theirMonster], ...destroysTargets }),
     on("move", (s, e) => e.now === s.self && e.from === "hand" && e.to === "grave", {
       targets: [inGrave((s, f, id) => yours(s, id) && f.kinds.includes("Flip") && f.name !== "Night Assailant")],
+      takes: ["grave"],
       run: (c) => toHand(c, target(c)),
     }, { zones: ["grave"] }),
   ],
   "Morphing Jar": [
     flip({
+      takes: ["deck"],
       *run(c) {
         yield* discard(c, [...c.g.zone("hand", 0), ...c.g.zone("hand", 1)]);
         const { active } = c.g.table;
@@ -74,7 +77,7 @@ export const stapleMonsters = {
     }),
   ],
   "Gravekeeper's Spy": [
-    flip({ if: (s) => canSummonFromDeck(s, isKeeper), summons: true, run: (c) => summonFromDeck(c, isKeeper) }),
+    flip({ if: (s) => canSummonFromDeck(s, isKeeper), summons: true, takes: ["deck"], run: (c) => summonFromDeck(c, isKeeper) }),
   ],
 
   "Cyber Dragon": [
@@ -128,7 +131,7 @@ export const stapleMonsters = {
   ],
   "Airknight Parshath": [
     { kind: "pierces" },
-    on("damage", (s, e) => e.source === s.self && e.battle === true && e.player !== s.you, { run: (c) => draw(c) }),
+    on("damage", (s, e) => e.source === s.self && e.battle === true && e.player !== s.you, { takes: ["deck"], run: (c) => draw(c) }),
   ],
 
   "Mobius the Frost Monarch": [

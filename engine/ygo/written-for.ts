@@ -190,7 +190,6 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Divine Wrath": "5072a62c8f360e4a",
   "Doomcaliber Knight": "af84bf77f08fbe86",
   "Fossil Dyna Pachycephalo": "f0168f313ee290fd",
-
   "Stardust Dragon": "3d9df635261f31a2",
   "Starlight Road": "37780d791bf87f57",
   "My Body as a Shield": "fd71cfa24cfebfa0",
@@ -215,12 +214,16 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Called by the Grave": "ba7d1cc48d750435",
   "Tragoedia": "b02cd4d457b932fb",
   "Pot of Desires": "1627bffea1f5b41f",
-
   "Soul Charge": "3c835297392fc272",
   "Instant Fusion": "567151bd16e2fee9",
   "Fire Formation - Tenki": "6565e485da2672f6",
   "Forbidden Droplet": "0798f850e92b2e47",
   "Moon Mirror Shield": "2185727d3b63de7a",
   "Macro Cosmos": "c04d58f2f2fb19c0",
-
+  "Ash Blossom & Joyous Spring": "f25ab1ab1a05bacf",
+  "Ghost Belle & Haunted Mansion": "f2c41f6aa95ff382",
+  "Gozen Match": "e2833e84a22dd24e",
+  "Rivalry of Warlords": "8b27e4698cef85e0",
+  "Evenly Matched": "d3066d327b9e3bf4",
+  "Infinite Impermanence": "9a2bd3e8b1fa0aa7",
 };

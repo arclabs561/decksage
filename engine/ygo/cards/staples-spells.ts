@@ -49,9 +49,10 @@ const powered = (s: Scope): number => 500 * field(s, s.you, "spell").length;
 const united = (s: Scope): number => 800 * field(s, s.you).filter((id) => faceUp(s, id)).length;
 
 export const stapleSpells = {
-  "Pot of Greed": once({ if: (s) => canDraw(s, 2), run: (c) => draw(c, 2) }),
+  "Pot of Greed": once({ if: (s) => canDraw(s, 2), takes: ["deck"], run: (c) => draw(c, 2) }),
 
   "Graceful Charity": once({
+    takes: ["deck"],
     if: (s) => canDraw(s, 3),
     *run(c) {
       yield* draw(c, 3);
@@ -60,6 +61,7 @@ export const stapleSpells = {
   }),
 
   "Upstart Goblin": once({
+    takes: ["deck"],
     if: (s) => canDraw(s, 1),
     *run(c) {
       yield* draw(c);
@@ -68,6 +70,7 @@ export const stapleSpells = {
   }),
 
   "Allure of Darkness": once({
+    takes: ["deck"],
     if: (s) => canDraw(s, 2),
     *run(c) {
       yield* draw(c, 2);
@@ -78,6 +81,7 @@ export const stapleSpells = {
   }),
 
   "Card Destruction": once({
+    takes: ["deck"],
     if: (s) => others(s).length + hand(s, other(s.you)).length > 0 &&
       canDraw(s, others(s).length) && canDraw(s, hand(s, other(s.you)).length, other(s.you)),
     *run(c) {
@@ -88,6 +92,7 @@ export const stapleSpells = {
   }),
 
   "Hand Destruction": once({
+    takes: ["deck"],
     if: (s) => others(s).length > 1 && hand(s, other(s.you)).length > 1 &&
       canDraw(s, 2) && canDraw(s, 2, other(s.you)),
     *run(c) {
@@ -177,6 +182,7 @@ export const stapleSpells = {
   "Monster Reborn": once({
     targets: [inGrave((s, _, id) => canSummon(s, id))],
     summons: true,
+    takes: ["grave"],
     *run(c) {
       for (const id of target(c)) yield* summon(c, id);
     },
@@ -187,6 +193,7 @@ export const stapleSpells = {
       cost: payLife(() => 800),
       targets: [inGrave((s, _, id) => yours(s, id) && canSummon(s, id))],
       summons: true,
+    takes: ["grave"],
       *run(c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "attack");
@@ -242,14 +249,17 @@ export const stapleSpells = {
   }),
 
   "Reinforcement of the Army": once({
+    takes: ["deck"],
     if: (s) => inDeck(s, isWarrior),
     *run(c) { yield* search(c, isWarrior); },
   }),
   "Terraforming": once({
+    takes: ["deck"],
     if: (s) => inDeck(s, isField),
     *run(c) { yield* search(c, isField); },
   }),
   "Foolish Burial": once({
+    takes: ["deck"],
     if: (s) => inDeck(s, isMonster, ["grave"]),
     *run(c) { yield* search(c, isMonster, ["grave"]); },
   }),

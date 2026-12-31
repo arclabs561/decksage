@@ -2,7 +2,7 @@
 // A card program needs only this file. Every verb proposes events; none of them
 // touches the board, so other cards always get their say.
 
-import { FIELD, beside, isFree, isLink, places, pointsAt } from "./board.ts";
+import { FIELD, beside, column, isFree, isLink, places, pointsAt } from "./board.ts";
 import { card as option, fusable, make, makeable, pick, place, position, toSpells, yes } from "./play.ts";
 import {
   canTurnDown, controlled, inScale, isMonster, isSpell, isTrap, onField, printed, reaches,
@@ -91,8 +91,8 @@ export const beats = (effect: Effect, test: (s: Scope, id: Id, now: Id) => boole
   { ...effect, if: (s) => s.g.thing(s.self)?.zone === "monster" && (effect.if?.(s) ?? true) }, { optional: true });
 
 /** At the end of each of your turns. */
-export const yourEnd = (run: Effect["run"]): Trigger =>
-  on("phase", (s, e) => e.name === "end" && yourTurn(s), { run });
+export const yourEnd = (effect: Effect): Trigger =>
+  on("phase", (s, e) => e.name === "end" && yourTurn(s), effect);
 
 /** When this card is destroyed by battle and sent to the graveyard, which its player may use. */
 export const beaten = (effect: Effect): Trigger =>
@@ -165,6 +165,14 @@ export const called = (name: string): Static => ({
   affects: (s, id) => id === s.self,
   change: (_, face) => ({ ...face, name }),
 });
+
+/** Has each player keep to face-up monsters of one kind, going by what this names. */
+export const oneOf = (by: (face: Facts) => string | null): Ability => ({ kind: "one of", by });
+
+/** For a card whose text goes by columns. */
+export const byColumns: Ability = { kind: "columns" };
+/** The column of a spell or trap on the field, which the two players count from the same side. */
+export const columnOf = (s: Scope, id: Id): number | undefined => column(s.g, id);
 
 /** What a card can still do while it is negated, though it does nothing. */
 const USED: readonly Ability["kind"][] = ["card", "use", "equip"];
@@ -548,6 +556,12 @@ export const wouldDestroy = (s: Scope, test: (id: Id) => boolean = () => true): 
 export const wouldSummon = (s: Scope): Id | undefined => {
   const below = answered(s);
   return below !== undefined && itemOf(s, below).effect.summons ? below : undefined;
+};
+
+/** The link this card answers, if it might take cards from there. */
+export const wouldTake = (s: Scope, from: "deck" | "grave"): Id | undefined => {
+  const below = answered(s);
+  return below !== undefined && itemOf(s, below).effect.takes?.includes(from) ? below : undefined;
 };
 
 const itemOf = (s: Scope, chainLink: Id) => s.g.thing(chainLink)!.state.item!;

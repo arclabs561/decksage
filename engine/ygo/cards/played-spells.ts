@@ -66,11 +66,13 @@ export const playedSpells = {
   "Charge of the Light Brigade": once({
     if: (s) => inDeck(s, isLowSworn),
     cost: payDeck(3),
+    takes: ["deck"],
     *run(c) { yield* search(c, isLowSworn); },
   }),
   "Solar Recharge": once({
     if: (s) => canDraw(s, 2),
     cost: discardA(isSworn),
+    takes: ["deck"],
     *run(c) {
       yield* draw(c, 2);
       yield* mill(c, 2);
@@ -78,6 +80,7 @@ export const playedSpells = {
   }),
   "Pot of Duality": once({
     once: "activation",
+    takes: ["deck"],
     if: (s) => canDraw(s, 3) && s.g.table.specials[s.you] !== s.g.table.turn &&
       s.g.zone("deck", s.you).slice(-3).some((id) => s.g.allows({ type: "move", id, to: "hand" })),
     cost: {
@@ -93,6 +96,7 @@ export const playedSpells = {
   }),
   "Pot of Avarice": once({
     if: (s) => canDraw(s, 2),
+    takes: ["deck", "grave"],
     targets: [{ ...inGrave((s, _, id) => yours(s, id)), least: 5, most: 5 }],
     *run(c) {
       if (target(c).length === 5 && (yield* toDeck(c, target(c))) > 0) yield* draw(c, 2);
@@ -120,6 +124,7 @@ export const playedSpells = {
       const face = s.g.face(e.now!);
       return isWing(face) && inDeck(s, weaker(face.atk ?? 0));
     }, {
+      takes: ["deck"],
       *run(c) {
         const id = c.event?.type === "move" ? c.event.now! : -1;
         if (c.g.thing(id) && faceUp(c, id)) yield* search(c, weaker(c.g.face(id).atk ?? 0));
@@ -163,6 +168,7 @@ export const playedSpells = {
       both(s, "monster").some((id) => faceUp(s, id) && isSaber(s.g.face(id))),
     targets: [{ ...inGrave((s, f, id) => isSaber(f) && canSummon(s, id)), least: 2, most: 2 }],
     summons: true,
+    takes: ["grave"],
     *run(c) {
       // Both or neither.
       if (target(c).length < 2 || !roomFor(c, 2)) return;
@@ -182,6 +188,7 @@ export const playedSpells = {
       const hand = s.g.zone("hand", s.you).filter((id) => id !== s.self).length;
       return hand > 0 && lights(s).length >= hand;
     },
+    takes: ["grave"],
     *run(c) {
       const before = new Set(grave(c, c.you));
       yield* discard(c, c.g.zone("hand", c.you));

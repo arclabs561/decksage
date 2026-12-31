@@ -59,6 +59,7 @@ export const drawn2 = {
   "The Man with the Mark": [
     summoned({
       once: "name",
+      takes: ["deck"],
       if: (s) => inDeck(s, forTemple, ["hand", "grave"]),
       *run(c) {
         yield* search(c, forTemple, ["hand", "grave"]);
@@ -128,6 +129,7 @@ export const drawn2 = {
     summoned({
       once: "name",
       if: (s) => knights(s).length > 0,
+      takes: ["grave"],
       summons: true,
       *run(c) {
         const [id] = yield* choose(c, "summon", knights(c));
@@ -149,6 +151,7 @@ export const drawn2 = {
         if: (s) => pointedPlaces(s).length > 0,
         targets: [inGrave((s, f, id) => isDark(f) && !yours(s, id) && canSummon(s, id))],
         summons: true,
+        takes: ["grave"],
         *run(c) {
           const free = c.g.thing(c.self) ? pointedPlaces(c) : [];
           if (!free.length) return;
@@ -163,6 +166,7 @@ export const drawn2 = {
       {
         once: "name",
         if: (s) => inDeck(s, isWeakDark),
+        takes: ["deck"],
         *run(c) {
           yield* search(c, isWeakDark);
         },
@@ -173,6 +177,7 @@ export const drawn2 = {
   "Evil Eye Domain - Pareidolia": stays(
     {
       once: "activation",
+      takes: ["deck"],
       *run(c) {
         if (inDeck(c, isEvilEye) && (yield* may(c, "add a monster"))) yield* search(c, isEvilEye);
       },
@@ -186,12 +191,14 @@ export const drawn2 = {
     }, { optional: true }),
     on("move", (s, e) => e.now === s.self && e.how === "destroy" && wasField(s, e) && byEffect(s, e), {
       targets: [inGrave((s, f, id) => yours(s, id) && isEvilEye(f))],
+      takes: ["grave"],
       run: (c) => toHand(c, target(c)),
     }, { optional: true, zones: ["grave", "banished"] }),
   ),
 
   "Subsurface Stage Divers": once({
     once: "activation",
+    takes: ["deck"],
     if: (s) => {
       const mine = field(s, s.you);
       const names = new Set(mine.map((id) => s.g.face(id).name));
@@ -256,6 +263,7 @@ export const drawn2 = {
     summoned({
       once: "name",
       if: (s) => inDeck(s, isOtherSalamangreat, ["grave"]),
+      takes: ["deck"],
       *run(c) {
         yield* search(c, isOtherSalamangreat, ["grave"]);
       },

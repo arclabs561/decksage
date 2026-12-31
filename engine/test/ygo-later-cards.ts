@@ -1,6 +1,7 @@
 // The cards played most from 2011 on with made-up numbers, and made-up cards to use them on.
 
 import { laterSpells } from "../ygo/cards/later-spells.ts";
+import { destroysTargets, monster as monsterTarget } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Program, Setup } from "../ygo/types.ts";
@@ -16,7 +17,9 @@ const SPELL_KINDS: Readonly<Record<string, string>> = {
 };
 const TRAPS: Readonly<Record<string, string>> = {
   "Fiendish Chain": "Continuous", "Vanity's Emptiness": "Continuous", "Breakthrough Skill": "Normal",
-  "Anti-Spell Fragrance": "Continuous", "Macro Cosmos": "Continuous",
+  "Anti-Spell Fragrance": "Continuous", "Macro Cosmos": "Continuous", "Evenly Matched": "Normal",
+  "Infinite Impermanence": "Normal",
+  "Gozen Match": "Continuous", "Rivalry of Warlords": "Continuous",
 };
 
 const spells = Object.entries<Program>(laterSpells).map(([name, program]): [string, Entry] =>
@@ -26,6 +29,8 @@ const plain = (facts: Facts): [string, Entry] => [facts.name, { facts, program: 
 const OWN = new Map<string, Entry>([
   ...spells,
   plain(monster("Worker", 4, 1500, 900, "Effect")),
+  ["Zapper", { facts: monster("Zapper", 4, 1200, 1200, "Effect"), program:
+    [{ kind: "use", effect: { targets: [monsterTarget((s, _, id) => id !== s.self)], ...destroysTargets } }] }],
   plain(monster("Pip", 1, 300, 200, "Normal")),
   plain(psychic("Mind", 3)),
   plain(psychic("Great Mind", 4)),

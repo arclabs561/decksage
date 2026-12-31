@@ -1,9 +1,9 @@
 // Monsters played from the hand on the other player's turn, and others from 2011 on.
 
 import {
-  banish, canDraw, canSummon, change, choose, destroy, doomsLink, draw, faceUp, forbid, giveUp, grants, inGrave,
+  banish, canDraw, canSummon, change, choose, destroy, discardThis, doomsLink, draw, faceUp, forbid, giveUp, grants, inGrave,
   instead, isMonster, justNow, levelOf, monster, monsterRoom, negates, once, onField, on, printed, sendThis,
-  shuffleDeck, silence, staysSame, summon, summonedBy, target, then, until, whose, yours,
+  shuffleDeck, silence, staysSame, summon, summonedBy, target, then, until, whose, wouldTake, yours,
 } from "../effects.ts";
 import type { Id, Program, Scope } from "../effects.ts";
 
@@ -44,6 +44,7 @@ export const handTraps = {
     effect: {
       speed: 2,
       once: "name",
+      takes: ["deck"],
       cost: sendThis,
       *run(c) {
         yield* until(c, "turn", then("move", theirSpecial, function* (d) {
@@ -63,6 +64,7 @@ export const handTraps = {
     summonedBy("normal", {
       if: (s) => guided(s).length > 0,
       summons: true,
+      takes: ["deck"],
       *run(c) {
         for (const id of yield* choose(c, "summon", guided(c))) {
           const now = yield* summon(c, id);
@@ -92,6 +94,37 @@ export const handTraps = {
     },
   }],
 
+  "Ash Blossom & Joyous Spring": [{
+    kind: "use",
+    zones: ["hand"],
+    effect: {
+      speed: 2,
+      once: "name",
+      if: (s) => wouldTake(s, "deck") !== undefined,
+      cost: discardThis,
+      *run(c) {
+        const below = wouldTake(c, "deck");
+        if (below !== undefined) yield* c.g.do({ type: "negate", link: below, effect: true });
+      },
+    },
+  }],
+
+  "Ghost Belle & Haunted Mansion": [{
+    kind: "use",
+    zones: ["hand"],
+    effect: {
+      speed: 2,
+      during: ["open", "damage", "calculation"],
+      once: "name",
+      if: (s) => wouldTake(s, "grave") !== undefined,
+      cost: discardThis,
+      *run(c) {
+        const below = wouldTake(c, "grave");
+        if (below !== undefined) yield* c.g.do({ type: "negate", link: below });
+      },
+    },
+  }],
+
   "Droll & Lock Bird": [{
     kind: "use",
     zones: ["hand"],
@@ -106,6 +139,7 @@ export const handTraps = {
 
   "Called by the Grave": once({
     targets: [inGrave((s, _, id) => !yours(s, id))],
+    takes: ["grave"],
     *run(c) {
       for (const id of target(c)) {
         const { name } = printed(c.g, id);
@@ -185,6 +219,7 @@ export const handTraps = {
 
   "Pot of Desires": once({
     once: "activation",
+    takes: ["deck"],
     // The two below the ten that leave are what would be drawn.
     if: (s) => s.g.zone("deck", s.you).slice(-12, -10).every((id) => s.g.allows({ type: "move", id, to: "hand" })),
     cost: {

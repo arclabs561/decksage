@@ -65,8 +65,9 @@ export function randomGame(library: Library, deck: Setup, seed: number) {
 const MIGHT = ["Ryko, Lightsworn Hunter"];
 
 /**
- * Names cards whose activated effect destroyed something on the field or summoned
- * without saying so beforehand, which cards like Stardust Dragon rely on.
+ * Names cards whose activated effect destroyed something on the field, summoned, or
+ * took a card from a deck or graveyard without saying so beforehand, which cards like
+ * Stardust Dragon and Ash Blossom rely on.
  */
 function watch(g: Game): Set<string> {
   const silent = new Set<string>();
@@ -85,6 +86,15 @@ function watch(g: Game): Set<string> {
     const gone = done.some((e) => e.type === "move" && e.how === "destroy" && (e.from === "monster" || e.from === "spell") &&
       !absent.includes(e.id));
     if (gone && !item.effect.destroys && !MIGHT.includes(name)) silent.add(`${name} destroyed`);
+    for (const e of done) {
+      if (e.type !== "move" || (e.from !== "deck" && e.from !== "grave")) continue;
+      // This one banishes itself in place of another card's destruction.
+      if (g.known(e.id).card === "Phantasm Spiral Assault") continue;
+      const counts = e.from === "deck"
+        ? ["hand", "monster", "grave"].includes(e.to)
+        : ["hand", "deck", "extra", "banished", "monster"].includes(e.to);
+      if (counts && !item.effect.takes?.includes(e.from)) silent.add(`${name} took from the ${e.from}`);
+    }
     return done;
   };
   return silent;
