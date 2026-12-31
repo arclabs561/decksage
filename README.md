@@ -83,6 +83,26 @@ $DECKSAGE --game magic search "destroy all creatures" --limit 5
 $DECKSAGE --game pokemon similar "Ultra Ball" --k 5
 ```
 
+## Card engine
+
+`engine/` plays whole games of Yu-Gi-Oh! and Force of Will, separately from the
+similarity service. Each card with its own effect is a small TypeScript program;
+a rulebook per game handles turns, costs and battle, and `engine/core` contains
+nothing specific to a game.
+`engine/ai/` holds computer players for both games. The engine is a trial and
+covers a small part of each game's cards.
+
+It needs Node 22.18 or later and nothing to install:
+
+```bash
+node --test 'engine/test/*.test.ts'
+```
+
+Printed card facts are not included. Playing with real cards needs your own files,
+named by `DECKSAGE_YGO_FACTS` and `DECKSAGE_FOW_CARDS`; tests that need them skip.
+See `docs/adr/0005-card-programs-on-a-card-free-core.md` for the design and
+`docs/simulation.md` for the outside engines used for the other games.
+
 ## Cloud automation
 
 Cloud operations require your own destinations. Set `BUCKET=s3://your-bucket`
@@ -113,6 +133,7 @@ just qa-deps-down     # stop
 src/ml/           Python ML code (similarity, deck building, search, API, CLI)
 src/ml/tests/     Test suite
 src/backend/      Go backend (data extraction for 6 games)
+engine/           Card engine and computer players (TypeScript)
 frontend/         Web UI
 scripts/          Training, annotation, evaluation, data processing
 tests/e2e/        Playwright E2E tests
