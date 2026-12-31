@@ -14,6 +14,7 @@ const of = (attribute: string, race: string, facts: Facts): Facts => ({ ...facts
 
 const FACTS: Readonly<Record<keyof typeof drawn3, Facts>> = {
   "Code A Ancient Ruins": spell("Code A Ancient Ruins", "Continuous"),
+  "Magical Explosion": trap("Magical Explosion"),
 };
 
 const card = (facts: Facts, program: Program = []): [string, Entry] => [facts.name, { facts, program }];

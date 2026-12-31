@@ -51,3 +51,10 @@ test("two A-Counters from any cards on the field bring back an Alien, once a tur
   refuses(() => play({ spell: [[RUINS, { counters: { A: 2 } }]] }, { grave: [ALIEN] }, use(RUINS)));
   refuses(() => start(4, 0).turns(1, use(RUINS), use(RUINS)));
 });
+
+test("Magical Explosion burns 200 for each spell in its player's graveyard, and needs an empty hand", () => {
+  const BOOM = "Magical Explosion", spells = ["Broom", "Broom", "Peace", "Small", "Dud"];
+  assert.deepEqual(play({}, { spell: [set(BOOM)], grave: spells }, `1 ${use(BOOM)}`).life, [7400, 8000]);
+  refuses(() => play({}, { spell: [set(BOOM)], grave: spells, hand: ["Small"] }, `1 ${use(BOOM)}`));
+  refuses(() => play({ grave: spells }, { spell: [set(BOOM)] }, `1 ${use(BOOM)}`));
+});

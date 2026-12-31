@@ -1,11 +1,14 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  canSummon, inGrave, isMonster, named, placeCounter, removeCounters, stays, summon, target, whenDestroyed, yours,
+  burn, canSummon, grave, inGrave, isMonster, isSpell, named, once, other, placeCounter, removeCounters, stays,
+  summon, target, whenDestroyed, yours,
 } from "../effects.ts";
-import type { Face, Program } from "../effects.ts";
+import type { Face, Id, Program, Scope } from "../effects.ts";
 
 const isAlien = (f: Face): boolean => isMonster(f) && named(f, "Alien");
+
+const spells = (s: Scope): Id[] => grave(s, s.you).filter((id) => isSpell(s.g.face(id)));
 
 export const drawn3 = {
   "Code A Ancient Ruins": stays(
@@ -23,4 +26,9 @@ export const drawn3 = {
       },
     },
   ),
+
+  "Magical Explosion": once({
+    if: (s) => !s.g.zone("hand", s.you).length && spells(s).length > 0,
+    *run(c) { yield* burn(c, other(c.you), 200 * spells(c).length); },
+  }),
 } satisfies Record<string, Program>;
