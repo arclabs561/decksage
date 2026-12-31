@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["gensim>=4.3.0", "pecanpy>=2.0.0", "numpy>=1.26.0"]
+# dependencies = ["gensim>=4.3.0", "pecanpy>=2.0.0", "numpy<2.0.0"]
 # ///
 """Sweep ns_exponent for Word2Vec training on deck co-occurrence graph.
 

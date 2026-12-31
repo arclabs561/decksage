@@ -9,7 +9,6 @@ dependencies = [
   "pandas>=2.0.0",
   "numpy>=1.26.0",
   "scikit-learn>=1.3.0",
-  # pecanpy moved to [training] -- only used by training scripts
   "python-dotenv>=1.0.0",
   "pydantic>=2.0.0",
   "requests>=2.31.0",
@@ -44,7 +43,8 @@ dev = [
 ]
 api = ["fastapi>=0.100.0", "uvicorn>=0.23.0"]
 embeddings = ["gensim>=4.3.0"]
-training = ["pecanpy>=2.0.0", "gensim>=4.3.0"]
+# pecanpy is not here: it needs numpy 1, so each training script asks for it itself (run them with `uv run`).
+training = ["gensim>=4.3.0"]
 viz = ["matplotlib>=3.7.0", "umap-learn>=0.5.4", "plotly>=5.17.0"]
 enrichment = [
   "pillow>=13.0.0",        # Image processing for vision models
@@ -76,8 +76,7 @@ packages = ["src/ml"]
 
 [tool.uv]
 constraint-dependencies = [
-  "numpy<2",    # pecanpy's nptyping fails on import with numpy 2
-  "pyarrow<26", # 26 needs numpy 2 at import
+  "numba>=0.63", # without this uv picks a numba from 2021, which sets no upper limit on numpy
 ]
 
 [tool.ruff]

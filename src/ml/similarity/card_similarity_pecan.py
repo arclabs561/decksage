@@ -25,8 +25,12 @@ try:
     HAS_PECANPY = True
 except ImportError:
     HAS_PECANPY = False
-    print("PecanPy not installed. Install with:")
-    print("  pip install pecanpy")
+    # It needs numpy 1, so it cannot be installed beside the rest of the project.
+    HOW = (
+        "uv run --no-project --with pecanpy --with 'numpy<2' --with pandas --with scikit-learn "
+        "python src/ml/similarity/card_similarity_pecan.py"
+    )
+    print(f"PecanPy is not installed. Run this script with:\n  {HOW}")
 
 
 def prepare_edgelist(csv_file: str, output_edg: str, min_cooccurrence: int = 2):
@@ -234,7 +238,7 @@ Examples:
 
     if not HAS_PECANPY:
         print("\n❌ Error: PecanPy not installed")
-        print("Install with: pip install pecanpy")
+        print(f"Run with: {HOW}")
         return 1
 
     # Output to data directories
