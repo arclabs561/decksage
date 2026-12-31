@@ -1,11 +1,13 @@
-// How fast games are, and how much there is to choose from. `node measure.ts [games]`
+// How fast games are, and how much there is to choose from. `node measure.ts [games] [player]`
 
-import { random, run } from "./player.ts";
+import { run } from "./player.ts";
 import { DECKS } from "./ygo-decks.ts";
+import { players } from "./ygo-players.ts";
 import { deal, loadLibrary } from "./ygo.ts";
 
 const games = Number(process.argv[2] ?? 100);
 const library = loadLibrary();
+const player = players(library)(process.argv[3] ?? "random");
 const names = Object.keys(DECKS);
 const sizes: number[] = [];
 const kinds = new Map<string, { n: number; options: number }>();
@@ -13,7 +15,7 @@ let decisions = 0, turns = 0, unfinished = 0;
 const start = process.cpuUsage(), clock = performance.now();
 for (let seed = 1; seed <= games; seed++) {
   const decks = [DECKS[names[seed % 3]!]!, DECKS[names[(seed + 1 + (seed % 2)) % 3]!]!] as const;
-  const result = run(deal(library, decks, seed), [random(), random()], seed, (d) => {
+  const result = run(deal(library, decks, seed), [player, player], seed, (d) => {
     decisions++;
     sizes.push(d.options.length);
     const k = kinds.get(d.kind) ?? { n: 0, options: 0 };
