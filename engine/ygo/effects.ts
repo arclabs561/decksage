@@ -91,12 +91,14 @@ export const summonedBy = (how: How, effect: Effect): Trigger =>
 
 /**
  * When this monster destroys one of the other player's in battle and sends it to the
- * graveyard, which its player may use. `test` is given that monster as it was on the field.
+ * graveyard. `test` is given that monster as it was on the field.
  */
-export const beats = (effect: Effect, test: (s: Scope, id: Id, now: Id) => boolean = () => true): Trigger =>
+export const beats = (
+  effect: Effect, test: (s: Scope, id: Id, now: Id) => boolean = () => true, optional = true,
+): Trigger =>
   on("move", (s, e) => e.to === "grave" && e.how === "destroy" && e.battle === true && fighting(s, s.self, e.id) &&
     whose(s, e.id) !== s.you && test(s, e.id, e.now!),
-  { ...effect, if: (s) => s.g.thing(s.self)?.zone === "monster" && (effect.if?.(s) ?? true) }, { optional: true });
+  { ...effect, if: (s) => s.g.thing(s.self)?.zone === "monster" && (effect.if?.(s) ?? true) }, { optional });
 
 /** At the end of each of your turns. */
 export const yourEnd = (effect: Effect): Trigger =>
@@ -257,11 +259,11 @@ export const levelOf = (s: Scope, id: Id): number | null => {
   return kinds.includes("Xyz") ? null : level;
 };
 
-/** One Tuner and one or more others, whose levels add up to this monster's. */
-export const synchro = (tuner: Test = () => true, others: Test = () => true): Ability =>
+/** One Tuner and one or more others, `most` at the most, whose levels add up to this monster's. */
+export const synchro = (tuner: Test = () => true, others: Test = () => true, most = Infinity): Ability =>
   made("synchro", (s, set, level) => {
     const isTuner = (id: Id) => s.g.face(id).kinds.includes("Tuner");
-    return set.length > 1 && set.every((id) => levelOf(s, id) !== null) && set.filter(isTuner).length === 1 &&
+    return set.length > 1 && set.length <= most + 1 && set.every((id) => levelOf(s, id) !== null) && set.filter(isTuner).length === 1 &&
       set.every((id) => (isTuner(id) ? tuner : others)(s, s.g.face(id), id)) &&
       set.reduce((sum, id) => sum + levelOf(s, id)!, 0) === level;
   });

@@ -1,10 +1,11 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  burn, byEffect, canDraw, canSetThis, canSummon, choose, doomsLink, draw, equipThis, faceUp, field, grave,
-  inGrave, instead, isMonster, isSpell, isTrap, linked, monster, monsterActivated, named, negateAndDestroy, on,
-  once, onceKey, other, placeCounter, pointedTheirs, printed, removeCounters, setThis, spellRoom, stays, summon,
-  target, toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yours,
+  beats, burn, byEffect, canDraw, canSetThis, canSummon, change, choose, doomsLink, draw, equipThis, faceUp, field,
+  forbid, grave, inGrave, instead, isMonster, isSpell, isTrap, linked, mill, monster, monsterActivated, named,
+  negateAndDestroy, on, once, onceKey, other, placeCounter, pointedTheirs, printed, removeCounters, setThis,
+  spellRoom, stays, staysSame, summon, synchro, target, toDeckBottom, until, whenDestroyed, whileEquipped,
+  wouldDestroy, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Player, Program, Scope } from "../effects.ts";
 
@@ -52,6 +53,13 @@ const sendFromHand: NonNullable<Effect["cost"]> = {
       yield* s.g.do({ type: "move", id, to: "grave", how: "cost" });
     }
   },
+};
+
+/** What this is attacking, if that is face-up and has more ATK. */
+const stronger = (s: Scope): Id | undefined => {
+  const id = s.g.table.battle?.target;
+  if (typeof id !== "number" || !s.g.thing(id) || !s.g.thing(s.self) || !faceUp(s, id) || !faceUp(s, s.self)) return undefined;
+  return (s.g.face(id).atk ?? 0) > (s.g.face(s.self).atk ?? 0) ? id : undefined;
 };
 
 export const drawn3 = {
@@ -176,4 +184,21 @@ export const drawn3 = {
       if (free.length) for (const id of target(c)) yield* summon(c, id, undefined, other(c.you), "special", free);
     },
   }),
+
+  "Dark Diviner": [
+    synchro((_, f) => f.attribute === "DARK", (_, f) => f.race === "Insect", 1),
+    forbid("destroy", (s, e) => e.id === s.self && e.battle === true),
+    on("attack", (s, e) => e.id === s.self && stronger(s) !== undefined, {
+      *run(c) {
+        const id = stronger(c);
+        if (id === undefined) return;
+        const { atk } = c.g.face(c.self);
+        const same = staysSame(c, id);
+        // It ends with the Battle Phase, of which a turn has one.
+        yield* until(c, "turn", change("adjust",
+          (s, _, it) => same(s, it) && s.g.table.phase === "battle", () => ({ atk })));
+      },
+    }),
+    beats({ takes: ["deck"], *run(c) { yield* mill(c, 3, other(c.you)); } }, undefined, false),
+  ],
 } satisfies Record<string, Program>;

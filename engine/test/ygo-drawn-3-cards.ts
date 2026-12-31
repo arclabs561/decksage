@@ -21,6 +21,7 @@ const FACTS: Readonly<Record<keyof typeof drawn3, Facts>> = {
     of("DARK", "Machine", monster("Unauthorized Bootup Device", 1, 500, 0, "Effect", "Union")),
   "Prime Material Falcon": of("WIND", "Winged Beast", monster("Prime Material Falcon", 5, 2200, 800, "Effect")),
   "Remote Rebirth": trap("Remote Rebirth"),
+  "Dark Diviner": monster("Dark Diviner", 4, 2000, 1000, "Synchro", "Effect"),
 };
 
 const card = (facts: Facts, program: Program = []): [string, Entry] => [facts.name, { facts, program }];

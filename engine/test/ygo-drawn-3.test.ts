@@ -196,3 +196,42 @@ test("a monster summoned to the other side was summoned by the player who did it
   has(play(me, { grave: ["Huge"], hand: [MAXX] }, `1 ${use(MAXX)}`, "0 pass", use(REMOTE)), "hand", 1, "Small");
   has(play({ ...me, hand: [MAXX] }, { grave: ["Huge"] }, `0 ${use(MAXX)}`, "0 pass", use(REMOTE)), "hand", 0, "Small");
 });
+
+const DIVINER = "Dark Diviner";
+test("Dark Diviner takes one DARK Tuner and exactly one other, an Insect", () => {
+  has(play({ monster: ["Dark Tuner", "Beetle"], extra: [DIVINER] }, {}, `synchro:${DIVINER}`), "monster", 0, DIVINER);
+  refuses(() => play({ monster: ["Light Tuner", "Beetle"], extra: [DIVINER] }, {}, `synchro:${DIVINER}`));
+  refuses(() => play({ monster: ["Dark Tuner", "Imp"], extra: [DIVINER] }, {}, `synchro:${DIVINER}`));
+  refuses(() => play({ monster: ["Dark Tuner", "Moth", "Moth", "Moth"], extra: [DIVINER] }, {}, `synchro:${DIVINER}`));
+});
+
+test("Dark Diviner brings a stronger monster down to its own ATK until the Battle Phase ends", () => {
+  const t = new Table({ monster: [DIVINER] }, { monster: ["Huge"] }, CARDS);
+  const strong = t.g.face(t.find("Huge", "monster")).atk!;
+  t.turns(1, "battle", `${DIVINER} -> Huge`);
+  // Neither side is hurt, and the other monster falls in the tie. The Diviner is not destroyed by battle.
+  assert.ok(strong > 2000);
+  assert.deepEqual(t.life, [8000, 8000]);
+  has(t, "monster", 0, DIVINER);
+  has(t, "grave", 1, "Huge", "Small", "Small", "Small");
+  const kept = new Table({ monster: [DIVINER] },
+    { monster: ["Huge"], spell: [set("Negate Attack")] }, CARDS);
+  const seen: (number | null)[] = [];
+  const { do: does } = kept.g;
+  kept.g.do = function* (...events) {
+    const done = yield* does.apply(kept.g, events);
+    if (done.some((e) => (e.type === "phase" && e.name === "main 2") || e.type === "battle over")) {
+      seen.push(kept.g.face(kept.find("Huge", "monster")).atk);
+    }
+    return done;
+  };
+  kept.turns(1, "battle", `${DIVINER} -> Huge`, "1 activate:Negate Attack");
+  assert.deepEqual(seen, [2000, strong]);
+});
+
+test("Dark Diviner leaves a weaker monster alone, and sends three cards only for one of theirs it beat", () => {
+  const t = play({ monster: [DIVINER] }, { monster: ["Small"] }, "battle", `${DIVINER} -> Small`);
+  assert.deepEqual(t.life, [8000, 7000]);
+  has(t, "grave", 1, "Small", "Small", "Small", "Small");
+  has(play({ monster: [DIVINER, "Slayer"] }, { monster: ["Small"] }, use("Slayer"), "card:Small"), "grave", 1, "Small");
+});
