@@ -1,7 +1,7 @@
 {
   "what": "Our Yu-Gi-Oh! engine compared with Eternal Duelist Soul (GBA, USA; ROM SHA-1 510fbba212aca9bab95ea12f8fd933e62ee34dea).",
   "source": "https://github.com/CosmicScribe64/eds-decomp at 857002a; paths below are its src/ directory.",
-  "evidence": "Entries with \"run\" were also run in the game by eds/check.py, on boards written into its memory. All others are read only: a lead, not a fact.",
+  "evidence": "Entries with \"run\" were also run in the game by eds/check.py (spells by eds/spells.py), on boards written into its memory. All others are read only: a lead, not a fact.",
   "same": [
     { "name": "tributes-by-level", "what": "none to level 4, one for 5 and 6, two from 7", "from": "summon checks (wiki/functions/summon-checks-c.md, CanSelectCard)" },
     { "name": "no-battle-on-first-turn", "from": "card_menu_input.c CanEnterBattlePhase" },
@@ -9,11 +9,15 @@
     { "name": "dian-keto-hinotama-ookazi-tremendous-fire-amounts", "from": "effect_resolve1.c" },
     { "name": "just-desserts", "what": "500 for each opposing monster", "from": "effect_resolve5.c" },
     { "name": "upstart-goblin", "what": "draw, then the opponent gains 1000", "from": "effect_resolve5.c" },
-    { "name": "solemn-judgment-cost", "what": "half of life points", "from": "effect_checks.c EffectPayHalfLifePointsChainA" }
+    { "name": "solemn-judgment-cost", "what": "half of life points", "from": "effect_checks.c EffectPayHalfLifePointsChainA" },
+    { "name": "other-spells", "what": "Pot of Greed, Graceful Charity, Raigeki, Harpie's Feather Duster, Heavy Storm, Giant Trunade, Stop Defense, Black Pendant (equipping only), Monster Reborn, Premature Burial (reviving only), Remove Trap, Change of Heart, Snatch Steal, Swords of Revealing Light; also Mystical Space Typhoon and De-Spell aimed at the other side", "from": "one board each in eds/spells.py", "run": "confirmed: each ends as our engine would" }
   ],
   "differences": [
     { "name": "first-player-draws", "ours": "no draw on the first turn", "game": "the first player draws", "kind": "rules era", "from": "battle_phase3.c DuelPhase_Draw, which skips only when a card set skipDrawPhase", "run": "confirmed: 6 cards and a 34-card deck at the first decision" },
     { "name": "fissure-tie", "ours": "you choose among equal lowest attack", "game": "takes the leftmost", "kind": "the game simplifies", "from": "effect_resolve4.c EffectFissureResolve", "run": "confirmed: the lower zone number goes, with the two tied cards in either order, and no choice is asked" },
-    { "name": "dark-hole-order", "ours": "all monsters leave together", "game": "destroyed one at a time, opponent's first", "kind": "the game simplifies", "from": "effect_resolve1.c EffectDarkHoleResolve", "run": "confirmed: one monster about every 44 frames, all the opponent's before the player's own" }
+    { "name": "dark-hole-order", "ours": "all monsters leave together", "game": "destroyed one at a time, opponent's first", "kind": "the game simplifies", "from": "effect_resolve1.c EffectDarkHoleResolve", "run": "confirmed: one monster about every 44 frames, all the opponent's before the player's own" },
+    { "name": "messenger-of-peace-upkeep", "ours": "you may pay 100, otherwise it is destroyed", "game": "takes 100 at your Standby Phase without asking", "kind": "the game simplifies", "from": "duel_phases.c standby switch", "run": "confirmed: 100 goes on the next turn's draw with no further press" },
+    { "name": "spell-can-target-itself", "ours": "a spell cannot be its own target", "game": "Mystical Space Typhoon and De-Spell accept themselves; the cursor starts on them", "kind": "game bug", "from": "seen in play", "run": "confirmed: the opposing card survives. With no other spell or trap on the field, Mystical Space Typhoon cannot be activated" },
+    { "name": "nobleman-of-crossout-shuffle", "ours": "both decks are shuffled", "game": "the player's deck is shuffled twice and the opponent's not at all", "kind": "game bug", "from": "effect_resolve7.c EffectNoblemanResolve", "run": "confirmed: copies leave both decks and the opponent's keeps its order" }
   ]
 }
