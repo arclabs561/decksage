@@ -232,4 +232,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Backup Team": "5602a354cfe48b3d",
   "Unauthorized Bootup Device": "8b1b6172cd57f020",
   "Prime Material Falcon": "6334775ccc25473f",
+  "Remote Rebirth": "bf4bdd36d21b2841",
 };

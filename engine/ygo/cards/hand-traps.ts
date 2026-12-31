@@ -5,13 +5,13 @@ import {
   instead, isMonster, justNow, levelOf, monster, monsterRoom, negates, once, onField, on, printed, sendThis,
   shuffleDeck, silence, staysSame, summon, summonedBy, target, then, until, whose, wouldTake, yours,
 } from "../effects.ts";
-import type { Id, Program, Scope } from "../effects.ts";
+import type { Id, Player, Program, Scope } from "../effects.ts";
 
 const SPECIAL_NOT = ["normal", "set", "flip"];
 
 /** Whether a move is the other player Special Summoning. */
-const theirSpecial = (s: Scope, e: { summon?: string; now?: Id }): boolean =>
-  e.summon !== undefined && !SPECIAL_NOT.includes(e.summon) && whose(s, e.now!) !== s.you;
+const theirSpecial = (s: Scope, e: { summon?: string; now?: Id; by?: Player }): boolean =>
+  e.summon !== undefined && !SPECIAL_NOT.includes(e.summon) && (e.by ?? whose(s, e.now!)) !== s.you;
 
 /** The link this card answers, if it is an effect of a card that is on the field. */
 const fieldEffect = (s: Scope): Id | undefined => {

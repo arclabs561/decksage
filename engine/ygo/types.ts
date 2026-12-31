@@ -195,6 +195,8 @@ export type Event =
       type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule" | "draw" | "cost";
       as?: Player; at?: "top" | "bottom"; state?: State; summon?: How; battle?: boolean;
       from?: Zone; now?: Id;
+      /** Who summoned it, if that is not who has it now. */
+      by?: Player;
       /** Tributed to Normal Summon or Set another monster. */
       forSummon?: boolean;
     }
@@ -216,8 +218,10 @@ export type Event =
   | { type: "attempt"; id: Id; how: How; player: Player }
   | { type: "negate summon" }
   | { type: "attempt over" }
-  /** `own` is a monster's own way out of the hand. `down` is for the few that arrive face-down. */
-  | { type: "summon"; id: Id; how: How; as: Player; pos: Position; place?: number; own?: boolean; down?: boolean }
+  /** `own` is a monster's own way out of the hand. `down` is for the few that arrive face-down.
+   * `by` is who summons it, if it goes to the other side.
+   */
+  | { type: "summon"; id: Id; how: How; as: Player; pos: Position; place?: number; own?: boolean; down?: boolean; by?: Player }
   | { type: "flip"; id: Id; pos: Position; summon?: boolean }
   | { type: "turn over"; id: Id; pos: Position; effect?: boolean }
   /** Turning a monster face-down, in defence. */

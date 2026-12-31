@@ -3,8 +3,8 @@
 import {
   burn, byEffect, canDraw, canSetThis, canSummon, choose, doomsLink, draw, equipThis, faceUp, field, grave,
   inGrave, instead, isMonster, isSpell, isTrap, linked, monster, monsterActivated, named, negateAndDestroy, on,
-  once, onceKey, other, placeCounter, printed, removeCounters, setThis, spellRoom, stays, summon, target,
-  toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yours,
+  once, onceKey, other, placeCounter, pointedTheirs, printed, removeCounters, setThis, spellRoom, stays, summon,
+  target, toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Player, Program, Scope } from "../effects.ts";
 
@@ -166,4 +166,14 @@ export const drawn3 = {
       *run(c) { yield* negateAndDestroy(c, monsterActivated(c)!); },
     },
   }],
+
+  "Remote Rebirth": once({
+    targets: [inGrave((s, _, id) => !yours(s, id) && pointedTheirs(s).length > 0 && canSummon(s, id, "attack", other(s.you)))],
+    summons: true,
+    takes: ["grave"],
+    *run(c) {
+      const free = pointedTheirs(c);
+      if (free.length) for (const id of target(c)) yield* summon(c, id, undefined, other(c.you), "special", free);
+    },
+  }),
 } satisfies Record<string, Program>;

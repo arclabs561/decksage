@@ -2,7 +2,7 @@
 
 import {
   activated, answered, burn, canMakeTokens, canSummon, choose, doomsLink, field, forbid, isMonster, makeTokens, mark, marks,
-  may, negateAndDestroy, negateEffect, negateSummon, on, once, other, payLife, printed, stays, summon, synchro, then,
+  may, negateAndDestroy, negateEffect, negateSummon, on, once, other, payLife, printed, stays, summon, summoner, synchro, then,
   token, tribute, tryingSpecial, tryingToSummon, until, whose, wouldDestroy, wouldSummon, yours,
 } from "../effects.ts";
 import type { Effect, Id, Play, Program, Scope } from "../effects.ts";
@@ -50,7 +50,7 @@ function* onlyThese(s: Scope): Play {
   yield* until(s, "turn", then("negate", (now, e) => !e.effect && now.g.known(e.link).state.item!.source === now.self,
     function* (c) { yield* c.g.do({ type: "spend", what: lifted }); }));
   yield* until(s, "turn", forbid("attempt", (now, e) => e.player === now.you && e.how !== "set" && applies(now)));
-  yield* until(s, "turn", forbid("summon", (now, e) => e.as === now.you && e.how !== "set" && applies(now)));
+  yield* until(s, "turn", forbid("summon", (now, e) => summoner(e) === now.you && e.how !== "set" && applies(now)));
 }
 
 const isBare = (s: Scope): boolean => !field(s, s.you).length && !field(s, s.you, "spell").length;

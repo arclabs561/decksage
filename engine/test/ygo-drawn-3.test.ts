@@ -171,3 +171,28 @@ test("the Falcon stops a monster's effect that would destroy a spell or trap, fo
   refuses(() => play({ hand: [BROOM] }, foe, use(BROOM), `1 ${use(FALCON)}`));
   refuses(() => play({ monster: ["Slayer"] }, { ...foe, monster: [FALCON, "Small"] }, use("Slayer"), "card:Small", `1 ${use(FALCON)}`));
 });
+
+const REMOTE = "Remote Rebirth";
+test("Remote Rebirth puts a monster from the other graveyard where a Link Monster points on their side", () => {
+  const me = { monster: [["Pointer", { place: 5 }]] as const, spell: [set(REMOTE)] };
+  const t = play(me, { grave: ["Huge"] }, use(REMOTE), "0 position:defence");
+  has(t, "monster", 1, "Huge");
+  const { state } = t.g.thing(t.find("Huge", "monster"))!;
+  assert.deepEqual([state.place, state.pos], [3, "defence"]);
+  refuses(() => play({ ...me, grave: ["Huge"] }, {}, use(REMOTE)));
+  refuses(() => play({ ...me, monster: ["Small"] }, { grave: ["Huge"] }, use(REMOTE)));
+  // One who cannot Special Summon cannot do it for the other side, but the other player's own vow does not matter.
+  refuses(() => play({ ...me, spell: [set(REMOTE), "Vow"] }, { grave: ["Huge"] }, use(REMOTE)));
+  has(play(me, { grave: ["Huge"], spell: ["Vow"] }, use(REMOTE)), "monster", 1, "Huge");
+  // The place it points at is taken.
+  refuses(() => play(me, { grave: ["Huge"], monster: [["Small", { place: 3 }]] }, use(REMOTE)));
+});
+
+test("a monster summoned to the other side was summoned by the player who did it", () => {
+  const me = { monster: [["Pointer", { place: 5 }]] as const, spell: [set(REMOTE)] };
+  assert.deepEqual(play(me, { grave: ["Huge"] }, use(REMOTE)).g.table.specials, [3, 0]);
+  // So the other player's Maxx "C" draws for it, and one's own does not.
+  const MAXX = "Maxx \"C\"";
+  has(play(me, { grave: ["Huge"], hand: [MAXX] }, `1 ${use(MAXX)}`, "0 pass", use(REMOTE)), "hand", 1, "Small");
+  has(play({ ...me, hand: [MAXX] }, { grave: ["Huge"] }, `0 ${use(MAXX)}`, "0 pass", use(REMOTE)), "hand", 0, "Small");
+});

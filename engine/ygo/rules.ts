@@ -208,7 +208,7 @@ export function rulebook(library: Library): Rulebook {
           if (e.to === "banished") w.table({ banished: g.table.turn });
           if (e.summon !== undefined && !["normal", "set"].includes(e.summon)) {
             const specials: [number, number] = [...g.table.specials];
-            specials[controller] = g.table.turn;
+            specials[e.by ?? controller] = g.table.turn;
             w.table({ specials });
           }
           if (e.summon === "xyz") {
@@ -281,7 +281,7 @@ export function rulebook(library: Library): Rulebook {
       "attempt over": { commit: (w) => w.table({ attempt: null }) },
       summon: {
         split: (_, e) => [{
-          type: "move", id: e.id, to: "monster", as: e.as, summon: e.how,
+          type: "move", id: e.id, to: "monster", as: e.as, summon: e.how, ...(e.by === undefined ? {} : { by: e.by }),
           state: { pos: e.pos, ...(e.place === undefined ? {} : { place: e.place }), ...(e.how === "set" || e.down ? { down: true } : {}), ...(e.own ? { proper: true } : {}) },
         }],
       },

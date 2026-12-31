@@ -4,7 +4,7 @@ import {
   beforeDamage, byEffect, called, canSummon, change, choose, defending, equipThis, faceUp, field,
   forbid, grave, inDeck, inGrave, instead, isMonster, linkWith, may, monster, named, nextTo, on, once, onceKey,
   other, outsideDamage, pendulum, pointedPlaces, printed, sameColumn, search, shift, shuffleDeck,
-  specialSummoned, spellRoom, stays, summon, summoned, target, theirDoing, toHand, until, wasField, whileEquipped, whose, yours,
+  specialSummoned, spellRoom, stays, summon, summoned, summoner, target, theirDoing, toHand, until, wasField, whileEquipped, whose, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Program, Scope } from "../effects.ts";
 
@@ -213,7 +213,7 @@ export const drawn2 = {
       yield* toHand(c, c.g.zone("deck", c.you).filter((id) => same(c, id)).slice(0, 3));
       yield* shuffleDeck(c);
       yield* until(c, "turn", forbid("attempt", (s, e) => e.player === s.you && e.how !== "flip" && same(s, e.id)));
-      yield* until(c, "turn", forbid("summon", (s, e) => e.as === s.you && same(s, e.id)));
+      yield* until(c, "turn", forbid("summon", (s, e) => summoner(e) === s.you && same(s, e.id)));
       yield* until(c, "turn", forbid("activate", (s, e) =>
         e.player === s.you && !e.card && isMonster(s.g.face(e.id)) && same(s, e.id)));
     },
@@ -229,7 +229,7 @@ export const drawn2 = {
         *run(c) {
           if (sameColumn(c).length) yield* summon(c, c.self, undefined, c.you, "special", sameColumn(c));
           yield* until(c, "turn", forbid("summon", (s, e) =>
-            e.as === s.you && !["normal", "set"].includes(e.how) &&
+            summoner(e) === s.you && !["normal", "set"].includes(e.how) &&
             s.g.thing(e.id)?.zone !== "extra" && !isVaylantz(printed(s.g, e.id))));
         },
       },

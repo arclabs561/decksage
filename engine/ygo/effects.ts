@@ -123,11 +123,14 @@ export const cannotAttack = (test: (s: Scope, id: Id) => boolean): readonly Forb
   forbid("damage step", (s, e) => test(s, e.id)),
 ];
 
+/** Who summons a monster, which is not always whose side it goes to. */
+export const summoner = (e: EventOf<"summon">): Player => e.by ?? e.as;
+
 const isSpecial = (how: string): boolean => !["normal", "set", "flip"].includes(how);
 /** Such players cannot Special Summon. */
 export const noSpecials = (whom: (s: Scope, player: Player) => boolean): readonly Forbid[] => [
   forbid("attempt", (s, e) => isSpecial(e.how) && whom(s, e.player)),
-  forbid("summon", (s, e) => isSpecial(e.how) && whom(s, e.as)),
+  forbid("summon", (s, e) => isSpecial(e.how) && whom(s, summoner(e))),
 ];
 
 /** Has something else happen in place of an event. */
@@ -491,11 +494,16 @@ export const fighting = (s: Scope, a: Id, b: Id): boolean => {
   return (a === attacker && b === against) || (b === attacker && a === against);
 };
 /** Whether a card can be Special Summoned, and there is room for it. */
-export const canSummon = (s: Scope, id: Id, pos: Position = "attack"): boolean =>
-  s.g.allows({ type: "summon", id, how: "special", as: s.you, pos });
+export const canSummon = (s: Scope, id: Id, pos: Position = "attack", as = s.you): boolean =>
+  s.g.allows({ type: "summon", id, how: "special", as, pos, ...(as === s.you ? {} : { by: s.you }) });
 /** Your free places that this monster points at. */
 export const pointedPlaces = (s: Scope): number[] =>
   faceUp(s, s.self) ? pointsAt(s.g, s.self, s.you).filter((at) => isFree(s.g, s.you, "monster", at)) : [];
+/** The other player's free places that your Link Monsters point at. */
+export const pointedTheirs = (s: Scope): number[] => {
+  const all = field(s, s.you).filter((id) => faceUp(s, id)).flatMap((id) => pointsAt(s.g, id, other(s.you)));
+  return [...new Set(all)].filter((at) => isFree(s.g, other(s.you), "monster", at)).toSorted((a, b) => a - b);
+};
 /** Whether a summon is being tried and nothing has responded yet, so that it can be negated. */
 export const tryingToSummon = (s: Scope): boolean => s.g.table.attempt !== null && !s.g.all("chain").length;
 export const tryingSpecial = (s: Scope): boolean => tryingToSummon(s) && isSpecial(s.g.table.attempt!.how);
@@ -795,15 +803,16 @@ export function* pickNumber(s: Scope, most: number): Play<number> {
 }
 
 /**
- * Summons by an effect, and returns what the monster is now. Its player picks a
+ * Summons by an effect, and returns what the monster is now. You pick a
  * position if none is given, and one of the places if some are.
  */
 export function* summon(
   s: Scope, id: Id, given?: Position, as = s.you, how: How = "special", to?: readonly number[], down = false,
 ): Play<Id | undefined> {
-  const pos = given ?? (isLink(printed(s.g, id)) ? "attack" : yield* position(as));
-  const where = yield* place(s.g, as, "monster", id, to);
-  const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where, ...(down ? { down } : {}) });
+  const pos = given ?? (isLink(printed(s.g, id)) ? "attack" : yield* position(s.you));
+  const where = yield* place(s.g, s.you, "monster", id, to ?? places(s.g, as, "monster", id));
+  const by = as === s.you ? {} : { by: s.you };
+  const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where, ...by, ...(down ? { down } : {}) });
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
 
