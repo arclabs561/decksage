@@ -96,6 +96,7 @@ Chronological log of all ML/DS experiments. Each row links to a detailed YAML fi
 | 0088 | 2026-11-01 | Deck completion candidate mode: graph co-play vs text | magic | data/test_sets/annotated_magic_v2.json | -- | verdict inconclusive_coverage; artifact data/results/deck_completion_quality_0088.json | [0088](0088_deck_completion_mode.yaml) |
 | 0089 | 2026-11-01 | Deck completion: judged functional score on (seed deck, added card) pairs | magic | scripts/evaluation/eval_deck_completion.py::SEED_DECKS[magic] | -- | delta_text_minus_embedding -0.0748; verdict default_stays_embedding | [0089](0089_deck_completion_judged.yaml) |
 | 0090 | 2026-12-31 | Computer players on the card engine: random, rules, look-ahead (Yu-Gi-Oh!) | yugioh | no training; engine games between three small decks | paired win rate | yugioh: rules vs random 0.96, look-ahead vs rules 0.71; force of will look-ahead vs rules 0.49 | [0090](0090_card_engine_players.yaml) |
+| 0091 | 2026-12-31 | Computer player: try every card when fetching one (Yu-Gi-Oh!) | yugioh | no training; 400 engine games between three small decks | share of playouts won, all cards tried minus four | +0.02 per changed pick (0.004 to 0.037) | [0091](0091_card_engine_fetch_width.yaml) |
 
 ## Key Insights (cross-cutting)
 

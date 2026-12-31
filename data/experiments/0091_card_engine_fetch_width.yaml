@@ -1,0 +1,60 @@
+id: "0091"
+date: "2026-12-31"
+title: "Computer player: try every card when fetching one (Yu-Gi-Oh!)"
+game: yugioh
+status: "complete"
+
+hypothesis: >
+  Trying every different card when an effect fetches one, instead of the four
+  with the highest attack, will pick cards that win more often, because the
+  useful one is often a low-attack helper.
+
+method:
+  type: ab_comparison
+  script: engine/ai/fetches.ts
+  args: "<first seed> <games> <playouts>"
+  design: >
+    At each fetch with more than four different cards, in games between two rule
+    players, the look-ahead player (4,4,1,0.03) picks with four tried and with
+    all tried, from the same random numbers. Where the picks differ, both are
+    played to the end by the rule player in the same re-dealt copies, whose
+    random numbers are not those used to pick. The measure is the difference in
+    the share won, averaged over games, with a 95% interval from the spread
+    between games. Seeds 1 to 99 are for trying the script; measured on seeds
+    300001 on.
+  decision_rule: >
+    Written before measuring: adopt only if the whole interval is above zero.
+
+data:
+  training:
+    source: "none: no player is trained. Card facts come from the private card database."
+    count: 0
+
+results:
+  games: 400
+  fetches: 794
+  fetches_with_more_than_four_cards: 348
+  picks_that_differed: 82
+  playouts_per_pick: 40
+  share_won_change:
+    by_game_with_a_different_pick: {games: 73, mean: 0.0205, low: 0.0041, high: 0.0370}
+    per_different_pick: {picks: 82, mean: 0.0207, low: 0.0050, high: 0.0365}
+    summed_over_both_players_per_game: {games: 400, mean: 0.0042, low: 0.0010, high: 0.0075}
+  whole_match_win_rate: "not recorded"
+
+conclusion: >
+  Held, by the rule written beforehand, but the gain is small: about 2 points in
+  the share won when the pick changes, which is once in about five games. Trying
+  every card is now the default. The rule player played everything after the
+  pick, so this says little about gains against stronger play, and whole matches
+  between the two look-ahead players were not run. The look-ahead results of
+  experiment 0090 were measured with four cards tried.
+
+summary:
+  data: "no training; 400 engine games between three small decks"
+  metric: "share of playouts won, all cards tried minus four"
+  result: "+0.02 per changed pick (0.004 to 0.037)"
+
+artifacts:
+  - engine/ai/fetches.ts
+  - engine/ai/lookahead.ts

@@ -14,6 +14,8 @@ export interface Judged {
   value(view: View): number;
   /** The kinds of decision worth the time. The rest are left to the quick player. */
   readonly searched: ReadonlySet<string>;
+  /** Those that fetch a card. What it does matters more than its rank, so more of them can be tried. */
+  readonly fetches?: ReadonlySet<string>;
 }
 
 export interface Effort {
@@ -24,13 +26,16 @@ export interface Effort {
   readonly turns: number;
   /** How much better than the quick player's choice another has to look. */
   readonly margin: number;
+  /** How many choices are tried when fetching a card. As many as `width` if left out. */
+  readonly fetch?: number;
 }
 
-export const EFFORT: Effort = { worlds: 4, width: 4, turns: 1, margin: 0.03 };
+export const EFFORT: Effort = { worlds: 4, width: 4, turns: 1, margin: 0.03, fetch: 99 };
 
 /**
  * A player by name: `random`, `rules` or `lookahead`, which can be given its
- * effort as in `lookahead:8,6,1,0.05` for worlds, width, turns and margin.
+ * effort as in `lookahead:8,6,1,0.05` for worlds, width, turns and margin, with
+ * a fifth number for how many cards are tried when fetching one.
  */
 export function named<R extends Winner>(name: string, rules: Maker<R>, judged: Judged): Maker<R> {
   if (name === "random") return random<R>();
@@ -38,8 +43,8 @@ export function named<R extends Winner>(name: string, rules: Maker<R>, judged: J
   const [kind, numbers] = name.split(":");
   if (kind !== "lookahead") throw new Error(`no player called ${name}: random, rules or lookahead`);
   if (!numbers) return lookahead(rules, judged, EFFORT);
-  const [worlds, width, turns, margin] = numbers.split(",").map(Number) as [number, number, number, number];
-  return lookahead(rules, judged, { worlds, width, turns, margin });
+  const [worlds, width, turns, margin, fetch] = numbers.split(",").map(Number) as [number, number, number, number, number?];
+  return lookahead(rules, judged, { worlds, width, turns, margin, ...(fetch === undefined ? {} : { fetch }) });
 }
 
 export function lookahead<R extends Winner>(quick: Maker<R>, judged: Judged, effort: Effort): Maker<R> {
@@ -62,7 +67,7 @@ export function lookahead<R extends Winner>(quick: Maker<R>, judged: Judged, eff
         .filter((i) => i !== own && (done.get(key(i)) ?? 0) < 3)
         // Two options that read the same are two copies of one thing.
         .filter((i, at, all) => !sameAs(decision, i, own) && !all.slice(0, at).some((j) => sameAs(decision, i, j)))]
-        .slice(0, effort.width);
+        .slice(0, judged.fetches?.has(decision.kind) ? effort.fetch ?? effort.width : effort.width);
       if (tried.length < 2) return fallback;
 
       const totals = tried.map(() => 0);

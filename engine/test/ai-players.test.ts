@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Session } from "../core/core.ts";
 import type { Decision, Play } from "../core/core.ts";
-import { lookahead } from "../ai/lookahead.ts";
+import { lookahead, named } from "../ai/lookahead.ts";
 import type { Judged } from "../ai/lookahead.ts";
 import { pair, random, roller, run, score } from "../ai/player.ts";
 import type { Maker, Table, Winner } from "../ai/player.ts";
@@ -90,6 +90,29 @@ test("look-ahead finds the choice that wins when the quick player would not", ()
   const fair: Judged = { searched: new Set(["main"]), rank: (d: Decision) => d.options.map((_, i) => i), value: () => 0.5 };
   const player = lookahead(first, fair, { worlds: 2, width: 2, turns: 1, margin: 0.1 });
   assert.deepEqual(run(game(), [player, first], 1), { winner: 0 });
+});
+
+test("every card is tried when fetching one, however low it ranks, and only then", () => {
+  // Six cards, of which only the lowest ranked wins.
+  const wins = (kind: string) => {
+    function* fetch(): Play<Winner> {
+      const options = ["a", "b", "c", "d", "e", "f"].map((label) => ({ kind: "card", label, data: {} }));
+      const [at] = yield { player: 0, kind, options, least: 1, most: 1 };
+      return { winner: at === 5 ? 0 : 1 };
+    }
+    const game = (): Table<Winner> => {
+      const session = new Session(fetch());
+      return { session, view: () => ({ turn: 1 }), imagine: () => game() };
+    };
+    const first: Maker<Winner> = () => () => [0];
+    const sorts: Judged = {
+      searched: new Set(["main", "add to hand"]), fetches: judged(LIBRARY).fetches!,
+      rank: (d: Decision) => d.options.map((_, i) => i), value: () => 0.5,
+    };
+    return run(game(), [named("lookahead", first, sorts), first], 1)!.winner === 0;
+  };
+  assert.equal(wins("add to hand"), true);
+  assert.equal(wins("main"), false);
 });
 
 test("the rule player beats random players, and random players are even", () => {

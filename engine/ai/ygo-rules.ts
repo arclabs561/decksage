@@ -79,6 +79,7 @@ export function rules(library: Library): Maker<Outcome> {
 export function judged(library: Library): Judged {
   return {
     searched: new Set(["main", "attack", "attack again", "respond", "target", "destroy", "may", "add to hand", "summon"]),
+    fetches: new Set(["add to hand", "summon"]),
     rank: (decision, view) => {
       const scores = decision.options.map((o) => rate(library, decision, o, board(view), ""));
       return scores.map((_, i) => i).sort((x, y) => scores[y]! - scores[x]!);
