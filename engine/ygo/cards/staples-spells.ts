@@ -248,7 +248,7 @@ export const stapleSpells = {
     *run(c) { yield* search(c, isField); },
   }),
   "Foolish Burial": once({
-    if: (s) => inDeck(s, isMonster),
+    if: (s) => inDeck(s, isMonster, ["grave"]),
     *run(c) { yield* search(c, isMonster, ["grave"]); },
   }),
 

@@ -33,7 +33,7 @@ export function newGame(match: Match): Duel {
   if (refused.length) throw new Error(`no program for: ${refused.join("; ")}`);
   return new Game<Ygo>(rulebook(match.library), {
     turn: 0, active: match.arranged?.first ?? 0, phase: "draw", moment: "open",
-    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, placed: false, lost: [], spent: [], activated: [0, 0], recent: [],
+    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, specials: [0, 0], placed: false, lost: [], spent: [], activated: [0, 0], recent: [],
   }, match.seed);
 }
 

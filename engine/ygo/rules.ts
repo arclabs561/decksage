@@ -99,8 +99,10 @@ export function rulebook(library: Library): Rulebook {
           return !canTurnDown(g, e.id);
         case "destroy":
           return !onField(g.thing(e.id)?.zone);
+        case "attempt":
+          return (e.how === "normal" || e.how === "set") && !["normal", undefined].includes(only(g, e.id));
         case "summon":
-          return !g.thing(e.id) || !places(g, e.as, "monster", e.id).length ||
+          return !g.thing(e.id) || !fits(g, e) || !places(g, e.as, "monster", e.id).length ||
             (e.pos === "defence" && isLink(printed(g, e.id))) ||
             ((g.thing(e.id)!.zone !== "extra" || g.thing(e.id)!.state.up === true) &&
               !g.thing(e.id)!.state.proper && isExtra(printed(g, e.id)));
@@ -182,6 +184,11 @@ export function rulebook(library: Library): Rulebook {
           const how = { controller, ...(e.at ? { at: e.at } : {}) };
           const now = w.move(e.id, to, state, how);
           if (e.to === "banished") w.table({ banished: g.table.turn });
+          if (e.summon !== undefined && !["normal", "set"].includes(e.summon)) {
+            const specials: [number, number] = [...g.table.specials];
+            specials[controller] = g.table.turn;
+            w.table({ specials });
+          }
           if (e.summon === "xyz") {
             for (const m of g.all("material")) {
               if (g.thing(m)!.state.linked === e.id) w.state(m, { linked: now });
@@ -235,7 +242,7 @@ export function rulebook(library: Library): Rulebook {
       summon: {
         split: (_, e) => [{
           type: "move", id: e.id, to: "monster", as: e.as, summon: e.how,
-          state: { pos: e.pos, ...(e.place === undefined ? {} : { place: e.place }), ...(e.how === "set" ? { down: true } : {}) },
+          state: { pos: e.pos, ...(e.place === undefined ? {} : { place: e.place }), ...(e.how === "set" || e.down ? { down: true } : {}), ...(e.own ? { proper: true } : {}) },
         }],
       },
       flip: {
@@ -339,6 +346,18 @@ export function rulebook(library: Library): Rulebook {
   }
   return book;
 }
+
+/** The only way a monster can be summoned, if its text limits that. */
+export const only = (g: Game, id: Id): "normal" | "effect" | "procedure" | "procedure first" | undefined =>
+  printed(g, id).abilities.flatMap((a) => (a.kind === "only" ? [a.by] : []))[0];
+
+/** Whether a monster's own text lets it be summoned like this. */
+const fits = (g: Game, { id, how, own }: EventOf<"summon">): boolean => {
+  if (how === "normal" || how === "set") return true;
+  const by = only(g, id);
+  return by === undefined || by === "effect" || own === true ||
+    (by === "procedure first" && g.thing(id)!.state.proper === true);
+};
 
 /** Whether this is a spell or trap whose activation has been negated. */
 const refused = (g: Game, id: Id): boolean => g.all("chain").some((link) => {

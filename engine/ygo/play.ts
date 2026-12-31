@@ -154,7 +154,8 @@ function* settle(g: Game): Play<Fired[]> {
     if (!done.length && !g.anyFired) return waiting;
     for (const f of g.takeFired()) {
       // Several cards moving at once set an effect off only once.
-      const again = waiting.some((w) => w.source === f.source && w.ability === f.ability && f.ability.optional);
+      const again = waiting.some((w) => w.source === f.source && w.ability === f.ability &&
+        (f.ability.optional || f.ability.together));
       if (again) continue;
       if (!f.ability.quiet) waiting.push(f);
       else {
@@ -401,9 +402,9 @@ function* activate(g: Game, player: Player, use: Use): Play<boolean> {
     const targets: Id[][] = [];
     for (const t of effect.targets ?? []) {
       const ids = candidates(s, t).filter((id) => !(use.card && id === source));
-      const least = t.least ?? 1;
+      const least = t.count?.(s) ?? t.least ?? 1;
       if (ids.length < least) return false;
-      targets.push(yield* choose(g, player, "target", ids, least, t.most ?? least));
+      targets.push(t.every ? ids : yield* choose(g, player, "target", ids, least, t.most ?? least));
     }
     const there = onField(g.thing(source)?.zone);
     const item: Item = { effect, source, card: use.card, stays, there, speed, targets, event, negated: false, spent: key };
@@ -447,6 +448,8 @@ function* main(g: Game): Play<"battle" | "end"> {
   }
 }
 
+const canTribute = (g: Game, id: Id): boolean => g.allows({ type: "move", id, to: "grave", how: "tribute" });
+
 /** How many tributes this monster can count as. */
 const worth = (g: Game, id: Id): number =>
   Math.max(1, ...g.face(id).abilities.map((a) => (a.kind === "tribute" ? a.worth : 1)));
@@ -459,12 +462,14 @@ function available(g: Game, me: Player): Action[] {
   const add = (kind: string, id: Id, run: () => Play<Fired[]>) =>
     actions.push({ option: card(g, id, me, kind), run });
   const mine = controlled(g, me, "monster");
+  const given = mine.filter((id) => canTribute(g, id));
 
   for (const id of g.zone("hand", me)) {
     const face = g.face(id);
     if (isMonster(face) && face.level !== null && !spent.includes("summon")) {
-      const need = tributes(face.level);
-      if (need ? mine.reduce((n, m) => n + worth(g, m), 0) < need : !places(g, me, "monster").length) continue;
+      const free = face.abilities.some((a) => a.kind === "no tributes" && a.if({ g, self: id, you: me }));
+      const need = free ? 0 : tributes(face.level);
+      if (need ? given.reduce((n, m) => n + worth(g, m), 0) < need : !places(g, me, "monster").length) continue;
       for (const how of ["normal", "set"] as const) {
         if (!g.allows({ type: "attempt", id, how, player: me })) continue;
         add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
@@ -487,13 +492,16 @@ function available(g: Game, me: Player): Action[] {
   }
   for (const id of g.zone("hand", me)) {
     const s: Scope = { g, self: id, you: me };
-    if (!g.face(id).abilities.some((a) => a.kind === "procedure" && a.if(s))) continue;
+    const way = g.face(id).abilities.find((a) => a.kind === "procedure" && a.if(s) && a.cost?.can(s) !== false) as
+      Extract<Ability, { kind: "procedure" }> | undefined;
+    if (!way) continue;
     if (!g.allows({ type: "attempt", id, how: "special", player: me })) continue;
-    if (!g.allows({ type: "summon", id, how: "special", as: me, pos: "attack" })) continue;
+    if (!g.allows({ type: "summon", id, how: "special", as: me, pos: "attack", own: true })) continue;
     add("special summon", id, function* () {
+      if (way.cost) yield* way.cost.pay(s);
       const pos = yield* position(me);
       const where = yield* place(g, me, "monster", id);
-      return yield* trySummon(g, me, "special", { type: "summon", id, how: "special", as: me, pos, ...where });
+      return yield* trySummon(g, me, "special", { type: "summon", id, how: "special", as: me, pos, own: true, ...where });
     });
   }
   for (const way of makeable(g, me)) add(way.how, way.id, () => make(g, me, way));
@@ -511,7 +519,7 @@ function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: num
     const paid: Id[] = [];
     for (let left = need; left > 0; left -= worth(g, paid.at(-1)!)) {
       // The last one has to leave a place for the monster, which one in an extra zone may not.
-      const rest = controlled(g, me, "monster").filter((m) => !paid.includes(m) &&
+      const rest = controlled(g, me, "monster").filter((m) => !paid.includes(m) && canTribute(g, m) &&
         (worth(g, m) < left || places(g, me, "monster", id, [...paid, m]).length > 0));
       paid.push(...(yield* choose(g, me, "tribute", rest)));
     }
@@ -533,9 +541,14 @@ interface Makeable {
 export const makeable = (g: Game, you: Player): Makeable[] =>
   g.zone("extra", you).flatMap((id) => (g.face(id).abilities as readonly Ability[]).flatMap((a) => {
     if (a.kind !== "made" || !g.allows({ type: "attempt", id, how: a.how, player: you })) return [];
-    const sets = a.sets({ g, self: id, you }).filter((set) => places(g, you, "monster", id, set).length > 0);
+    const sets = a.sets({ g, self: id, you }).filter((set) => places(g, you, "monster", id, set).length > 0 &&
+      (a.how !== "synchro" || set.every((m) => lets(g, m, you, id, set))));
     return sets.length ? [{ id, how: a.how, sets }] : [];
   }));
+
+/** Whether a monster's own text lets it be used with these for this Synchro Summon. */
+const lets = (g: Game, m: Id, you: Player, made: Id, set: readonly Id[]): boolean =>
+  g.face(m).abilities.every((a) => a.kind !== "synchro limit" || a.ok({ g, self: m, you }, made, set));
 
 /** Every way to pick one of these cards for each name. */
 function matching(g: Game, names: readonly string[], from: readonly Id[]): Id[][] {

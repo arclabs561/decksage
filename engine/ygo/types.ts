@@ -139,6 +139,8 @@ export interface Table {
   readonly cause: { readonly id: Id; readonly player: Player } | null;
   /** The last turn on which a card was banished. */
   readonly banished: number;
+  /** The last turn on which each player Special Summoned. */
+  readonly specials: readonly [number, number];
   /** Whether it matters to any card in the duel where others are, so that players are asked. */
   readonly placed: boolean;
   readonly lost: readonly { player: Player; reason: string }[];
@@ -162,7 +164,7 @@ export type Event =
   | { type: "moment"; name: Moment }
   | { type: "forget" }
   | {
-      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule" | "draw";
+      type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule" | "draw" | "cost";
       as?: Player; at?: "top" | "bottom"; state?: State; summon?: How; battle?: boolean;
       from?: Zone; now?: Id;
     }
@@ -180,7 +182,8 @@ export type Event =
   | { type: "attempt"; id: Id; how: How; player: Player }
   | { type: "negate summon" }
   | { type: "attempt over" }
-  | { type: "summon"; id: Id; how: How; as: Player; pos: Position; place?: number }
+  /** `own` is a monster's own way out of the hand. `down` is for the few that arrive face-down. */
+  | { type: "summon"; id: Id; how: How; as: Player; pos: Position; place?: number; own?: boolean; down?: boolean }
   | { type: "flip"; id: Id; pos: Position; summon?: boolean }
   | { type: "turn over"; id: Id; pos: Position; effect?: boolean }
   /** Turning a monster face-down, in defence. */
@@ -219,6 +222,10 @@ export interface Target {
   readonly zones: readonly Zone[];
   readonly least?: number;
   readonly most?: number;
+  /** Exactly so many, for a number that depends on what was just paid. */
+  readonly count?: (s: Scope) => number;
+  /** Takes in every card that fits, and does not target them. */
+  readonly every?: boolean;
   ok(s: Scope, id: Id): boolean;
   /** Asked only when it is chosen, for what is no longer so once the effect resolves. */
   readonly now?: (s: Scope, id: Id) => boolean;
@@ -269,7 +276,16 @@ export type Own =
   /** Deals battle damage to the player when it beats a monster in defence. */
   | { readonly kind: "pierces" }
   /** Can be Special Summoned from the hand without an effect, at such times. */
-  | { readonly kind: "procedure"; readonly if: (s: Scope) => boolean }
+  | { readonly kind: "procedure"; readonly if: (s: Scope) => boolean; readonly cost?: Effect["cost"] }
+  /**
+   * The only ways it can be summoned: normally, by an effect, by its own procedure, or
+   * by an effect once its own procedure has been used.
+   */
+  | { readonly kind: "only"; readonly by: "normal" | "effect" | "procedure" | "procedure first" }
+  /** Needs no tributes at such times. */
+  | { readonly kind: "no tributes"; readonly if: (s: Scope) => boolean }
+  /** Limits what it can be used to Synchro Summon, and with what. */
+  | { readonly kind: "synchro limit"; ok(s: Scope, made: Id, set: readonly Id[]): boolean }
   /** Can be summoned from the extra deck, with any one of these sets of monsters. */
   | { readonly kind: "made"; readonly how: Made; sets(s: Scope): readonly (readonly Id[])[] }
   /** Can count as this many monsters when it is tributed for a summon. */
@@ -281,7 +297,11 @@ export type Ygo = {
   state: State;
   table: Table;
   /** `quiet` happens at once and does not use the chain. */
-  trigger: { readonly effect: Effect; readonly optional?: boolean; readonly quiet?: boolean };
+  trigger: {
+    readonly effect: Effect; readonly optional?: boolean; readonly quiet?: boolean;
+    /** Goes off once for all the cards that move together. Optional ones always do. */
+    readonly together?: boolean;
+  };
   own: Own;
 };
 

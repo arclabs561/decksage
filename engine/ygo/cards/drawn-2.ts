@@ -59,7 +59,7 @@ export const drawn2 = {
   "The Man with the Mark": [
     summoned({
       once: "name",
-      if: (s) => inDeck(s, forTemple),
+      if: (s) => inDeck(s, forTemple, ["hand", "grave"]),
       *run(c) {
         yield* search(c, forTemple, ["hand", "grave"]);
       },
@@ -250,7 +250,7 @@ export const drawn2 = {
     }, { optional: true, zones: ["hand"] }),
     summoned({
       once: "name",
-      if: (s) => inDeck(s, isOtherSalamangreat),
+      if: (s) => inDeck(s, isOtherSalamangreat, ["grave"]),
       *run(c) {
         yield* search(c, isOtherSalamangreat, ["grave"]);
       },

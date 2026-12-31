@@ -181,6 +181,24 @@ Yu-Gi-Oh!, rulebook 10 and ygopro-core, six differences fixed:
 Open: whether a Counter Trap can answer a card activated during damage calculation.
 ygopro allows it, and Konami's Damage Step page does not say. Extra Links are refused.
 
+### The cards tournaments used in 2009 and 2010 (2026-12-30)
+
+- 63 cards, the ones Konami's match reports of 2009 and 2010 name most often among
+  those that could not be played. Of the different cards in a report, the engine can
+  now play 72% on average in 2009 and 60% in 2010. It was 24% and 23%.
+- `engine/core` did not change. The rulebook gained nine things: monsters that can come
+  only one way, limits a material puts on the Synchro Monster, a Summon without
+  tributes, a cost for a monster's own Summon, a trigger that answers a group once,
+  targets that take in all that fit, a target count read from the cost, summoning
+  face-down, and the turn each player last Special Summoned.
+- One rule came out of a judge's ruling in a report (2010-02-27): a cost of sending a
+  card to the graveyard cannot be paid if the card would be banished instead.
+- 928 of 14,522 Yu-Gi-Oh! cards can now be played, 183 of them with a program.
+- 715 of 716 situations end the same as in ygopro-core. The other is still Dharc.
+- Left out until the engine can tell what an effect is about to do: Stardust Dragon,
+  Starlight Road, Royal Oppression, Solemn Warning. Tokens are still missing (Gorz,
+  Dandylion).
+
 ## Consequences
 
 This adds TypeScript to a Python and Go repository. It does not replace the
