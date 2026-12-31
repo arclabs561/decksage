@@ -83,7 +83,8 @@ export function observe(g: FowGame, player: Player): Record<string, unknown> {
     const { abilities, cost, ...face } = g.face(id);
     const { item, made, ...state } = g.thing(id)!.state;
     const keywords = abilities.flatMap((a) => (a.kind === "keyword" ? [a.name] : []));
-    return { id, ...face, keywords, ...state };
+    // Last, because a card's facts can come with the number their database gives it.
+    return { ...face, keywords, ...state, id };
   };
   const side = (p: Player) => ({
     life: g.table.life[p],
@@ -105,8 +106,11 @@ export function observe(g: FowGame, player: Player): Record<string, unknown> {
     outside: g.zone("outside", player).map(show),
     me: side(player),
     opponent: side(other(player)),
-    chase: g.all("chase").map((id) => {
-      const { source, what, targets } = g.thing(id)!.state.item!;
+    // A card being cast is there before what it does has been settled.
+    chase: g.all("chase").flatMap((id) => {
+      const { item } = g.thing(id)!.state;
+      if (!item) return [];
+      const { source, what, targets } = item;
       return { id, name: g.face(source).name, what, targets, mine: g.thing(id)!.controller === player };
     }),
   };

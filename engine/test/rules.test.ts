@@ -195,6 +195,21 @@ test("neither player is shown the other's hand", () => {
   assert.deepEqual([typeof seen.opponent.hand, typeof seen.opponent.deck], ["number", "number"]);
 });
 
+test("the board can be looked at during every choice, even while a card is being cast", () => {
+  let casting = 0;
+  for (let seed = 1; seed <= 5; seed++) {
+    const { match, session } = randomGame(library, deck, seed);
+    const g = newGame(match);
+    const again = new Session(playGame(g, match));
+    for (const answer of session.answers) {
+      if (g.all("chase").some((id) => !g.thing(id)!.state.item)) casting++;
+      for (const player of [0, 1] as const) observe(g, player);
+      again.answer(answer);
+    }
+  }
+  assert.ok(casting > 0);
+});
+
 test("a card with no program is refused by name", () => {
   const untold = new Map([...library, ["Mystery", { facts: facts({ name: "Mystery", types: ["Chant"] }) }]]) as
     Map<string, Entry>;

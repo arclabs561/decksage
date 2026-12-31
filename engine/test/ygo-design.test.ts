@@ -241,8 +241,12 @@ test("no option or view names the other player's hidden cards", () => {
       if (player === 0) {
         const other = [...g.zone("hand", 1), ...g.all("monster"), ...g.all("spell")].filter((id) =>
           g.thing(id)!.controller === 1 && (g.thing(id)!.zone === "hand" || g.thing(id)!.state.down));
-        const view = JSON.stringify([observe(g, 0), options]);
-        const seen = new Set([...view.matchAll(/"id":(\d+)[^}]*?"name":"([^"]+)"/g)].map((m) => `${m[1]} ${m[2]}`));
+        const seen = new Set<string>();
+        JSON.stringify([observe(g, 0), options], (_, value) => {
+          if (value?.id !== undefined && value.name) seen.add(`${value.id} ${value.name}`);
+          return value;
+        });
+        for (const id of g.zone("hand", 0)) assert.ok(seen.has(`${id} ${g.known(id).card}`), "your own hand is shown");
         for (const id of other) {
           assert.ok(!seen.has(`${id} ${g.known(id).card}`), g.known(id).card);
           hidden.add(g.known(id).card);
@@ -269,4 +273,11 @@ test("the turn player goes on with a phase if somebody responds to its end", () 
   const t = start().turns(2, "1 end", "0 activate:Let Go", "1 summon:Wall", "1 end");
   assert.deepEqual(t.names("monster", 1), ["Wall"]);
   assert.throws(() => start().turns(2, "1 end", "1 summon:Wall"), /never came up/);
+});
+
+test("a card on the board is shown by its number there, whatever else its facts come with", () => {
+  const numbered = new Map([...LIBRARY].map(([name, entry]) => [name, { ...entry, facts: { ...entry.facts, id: 999 } }]));
+  const t = new Table({ hand: ["Small"] }, {}, numbered);
+  const { hand } = observe(t.g, 0) as { hand: { id: number }[] };
+  assert.deepEqual(hand.map(({ id }) => id), t.g.zone("hand", 0));
 });
