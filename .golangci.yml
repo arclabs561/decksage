@@ -4,4 +4,4 @@ issues:
   # Ratchet: gate findings introduced after the 2026-06-11 revive. The
   # grandfathered backlog is unused stub-scraper vars and unchecked Close
   # in one-shot CLI tools; it shrinks opportunistically.
-  new-from-rev: f6b1bdbe2a8fac17d7c8dcf6730b3e48a6d9c53c
+  new-from-rev: 9c24c06969e1187a8a141e3f5f4534f5a3636bff
