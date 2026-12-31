@@ -1,0 +1,19 @@
+{
+  "what": "Our Yu-Gi-Oh! engine compared with Eternal Duelist Soul (GBA, USA; ROM SHA-1 510fbba212aca9bab95ea12f8fd933e62ee34dea).",
+  "source": "https://github.com/CosmicScribe64/eds-decomp at 857002a; paths below are its src/ directory.",
+  "evidence": "read: the game's source was read, nothing was run in the game yet. A read result is a lead, not a fact.",
+  "same": [
+    { "name": "tributes-by-level", "what": "none to level 4, one for 5 and 6, two from 7", "from": "summon checks (wiki/functions/summon-checks-c.md, CanSelectCard)" },
+    { "name": "no-battle-on-first-turn", "from": "card_menu_input.c CanEnterBattlePhase" },
+    { "name": "hand-limit-six", "from": "battle_phase3.c end phase" },
+    { "name": "dian-keto-hinotama-ookazi-tremendous-fire-amounts", "from": "effect_resolve1.c" },
+    { "name": "just-desserts", "what": "500 for each opposing monster", "from": "effect_resolve5.c" },
+    { "name": "upstart-goblin", "what": "draw, then the opponent gains 1000", "from": "effect_resolve5.c" },
+    { "name": "solemn-judgment-cost", "what": "half of life points", "from": "effect_checks.c EffectPayHalfLifePointsChainA" }
+  ],
+  "differences": [
+    { "name": "first-player-draws", "ours": "no draw on the first turn", "game": "the first player draws", "kind": "rules era", "from": "battle_phase3.c DuelPhase_Draw, which skips only when a card set skipDrawPhase" },
+    { "name": "fissure-tie", "ours": "you choose among equal lowest attack", "game": "takes the leftmost", "kind": "the game simplifies", "from": "effect_resolve4.c EffectFissureResolve" },
+    { "name": "dark-hole-order", "ours": "all monsters leave together", "game": "destroyed one at a time, opponent's first", "kind": "the game simplifies", "from": "effect_resolve1.c EffectDarkHoleResolve" }
+  ]
+}
