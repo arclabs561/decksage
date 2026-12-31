@@ -21,7 +21,15 @@ from ml.simulation import (
     Refusal,
     play_batch,
 )
-from ml.simulation.force_of_will import Card, CardFacts, ForceOfWillEnvironment, payment, read_card
+from ml.simulation.force_of_will import (
+    Card,
+    CardFacts,
+    ForceOfWillEnvironment,
+    Piece,
+    Side,
+    payment,
+    read_card,
+)
 
 
 def resonator(name: str, cost: str, attack: int, defense: int, *text: str) -> dict:
@@ -180,6 +188,20 @@ def test_the_opening_turns() -> None:  # [405, 502.1, 503.1, 710]
     assert called and all(o.kind != "stone" for p in called for o in p.options)
     third = [p for p in points if p.view["turn"] == 3 and p.view["phase"] == "main"]
     assert all(not r["rested"] for r in third[0].view["me"]["rulers"])
+
+
+def test_the_second_player_has_a_will_coin_that_pays_once() -> None:  # [1119]
+    points = [p for p in run("Slow", "Slow", lambda p: "stone") if isinstance(p, Decision)]
+    assert [points[2].view[who]["will_coin"] for who in ("me", "opponent")] == [False, True]
+
+    slow, colourless = CARDS["Slow"], Card("Any", "resonator", generic=1)
+    side = Side([], [], [], coin=True)
+    assert not side.pay(slow, really=True) and side.coin  # it has no colour
+    side.stones = [Piece(CARDS["Light Magic Stone"], 0)]
+    assert side.pay(slow, really=True) and side.coin  # stones go first
+    assert side.stones[0].rested
+    assert side.pay(colourless, really=True) and not side.coin
+    assert not side.pay(colourless)
 
 
 def aggressive(point: Decision) -> str:

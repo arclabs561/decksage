@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Session } from "../core/core.ts";
-import { card, firstStrike, flying, pierce, precision, swiftness, enter, draw } from "../fow/effects.ts";
+import {
+  activate, card, destroy, draw, enter, firstStrike, flying, judgment, pierce, precision, ruler, swiftness,
+} from "../fow/effects.ts";
 import { parseCost } from "../fow/facts.ts";
 import { missing, newGame, observe, playGame } from "../fow/game.ts";
 import type { Entry } from "../fow/rules.ts";
@@ -17,7 +19,15 @@ const CARDS = [
   made("Sniper", 500, 500, precision), made("Fencer", 300, 300, firstStrike),
   made("Runner", 300, 300, swiftness),
   made("Reader", 100, 100, enter({ run: (c) => draw(c, 1) })),
-];
+  ["Judge", {
+    facts: facts({ name: "Judge", types: ["Ruler"] }, { name: "Judge, Risen", types: ["J-Ruler"], atk: 800, def: 800 }),
+    program: ruler([judgment("{1}")]),
+  }],
+  ["Lamp", {
+    facts: facts({ name: "Lamp", types: ["Regalia"], cost: "{1}" }),
+    program: card(activate("read", { rest: true }, { run: (c) => draw(c, 1) })),
+  }],
+] satisfies [string, Entry][];
 const RESTED = { rested: true };
 
 test("the first turn draws nothing, and the second does", () => {
@@ -97,6 +107,47 @@ test("losing at the same time is a draw, and an empty deck loses", () => {
   assert.equal(t.g.table.lost.length, 2);
   const empty = new Table([], {}, { deck: [] }).turns(2);
   assert.deepEqual(empty.g.table.lost, [{ player: 1, reason: "no card left to draw" }]);
+});
+
+test("an empty deck is only fatal in a player's own draw phase", () => { // [1202.2]
+  const t = new Table(CARDS, { hand: ["Reader"], stones: 1, deck: [] }).turns(1, "play:Reader");
+  assert.deepEqual(t.g.table.lost, []);
+});
+
+test("no magic stone is called after judgment, though one can be before it", () => { // [710.2]
+  const t = () => new Table(CARDS, { ruler: "Judge", stones: 1 });
+  assert.throws(() => t().turns(1, "judgment", "stone"), /never came up/);
+  // Calling one rests the ruler, and only a recovered ruler can do judgment.
+  assert.throws(() => t().turns(1, "stone", "judgment"), /never came up/);
+  assert.ok(t().turns(3, "judgment", "1 pass", "stone"));
+});
+
+test("a ruler keeps its counters and stays rested as it goes to the field and back", () => { // [302.3, 1022.2]
+  const t = new Table(CARDS, { ruler: "Judge", stones: 1 });
+  t.do(t.g.do({ type: "counters", id: t.find("Judge", "ruler"), name: "limit", change: 2 }));
+  t.turns(1, "judgment");
+  const risen = t.find("Judge, Risen");
+  assert.deepEqual([t.g.thing(risen)!.state.counters, t.g.thing(risen)!.state.rested], [{ limit: 2 }, false]);
+  t.do(t.g.do({ type: "rest", id: risen }));
+  t.do(destroy({ g: t.g, self: risen, you: 0 }, [risen]));
+  const { counters, rested, astral } = t.g.thing(t.find("Judge", "ruler"))!.state;
+  assert.deepEqual([counters, rested, astral], [{ limit: 2 }, true, true]);
+});
+
+test("a regalia can be rested for its ability on the turn it arrives", () => { // [905.3]
+  const t = new Table(CARDS, { hand: ["Lamp"], stones: 1 }).turns(1, "play:Lamp", "activate");
+  assert.equal(t.names("hand", 0).length, 1);
+});
+
+test("the second player starts with a will coin, which pays for one will of no colour", () => { // [1119]
+  const match = { library: new Map([...BASICS, ...CARDS]), decks: [deck, deck], seed: 3 } as const;
+  const g = newGame(match);
+  const session = new Session(playGame(g, match));
+  assert.equal(session.decision!.kind, "mulligan");
+  const second = g.table.active === 0 ? 1 : 0;
+  assert.deepEqual(g.all("items").map((id) => [g.thing(id)!.controller, g.face(id).name]), [[second, "Will Coin"]]);
+  const coin = g.face(g.all("items")[0]!).abilities;
+  assert.deepEqual(coin, [{ kind: "will", colours: ["1"] }]);
 });
 
 test("costs are read, or refused", () => {

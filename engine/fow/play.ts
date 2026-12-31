@@ -273,7 +273,8 @@ function available(g: Game, player: Player, main: boolean): Action[] {
 
   const rulers = [...controlled(g, player, "ruler"), ...controlled(g, player).filter((id) =>
     isJRuler(g.face(id)))].filter((id) => !g.thing(id)!.state.rested);
-  if (now && rulers.length && g.zone("stone deck", player).length && !spent("stone")) {
+  const judged = g.table.spent.some((key) => key.startsWith("judgment ")); // [710.2]
+  if (now && rulers.length && g.zone("stone deck", player).length && !spent("stone") && !judged) {
     actions.push({
       option: { kind: "stone", label: "call a magic stone", data: {} },
       run: function* () {
@@ -528,9 +529,9 @@ export function* offer(g: Game, player: Player, cost: string): Play<boolean> {
 
 // Battle [800] ---------------------------------------------------------------
 
-/** Under its controller since the turn began, or swift. */
+/** Under its controller since the turn began, or swift. Only J/resonators have to wait [803.3, 905.3]. */
 const settled = (g: Game, id: Id): boolean =>
-  (g.thing(id)!.state.arrived ?? 0) < g.table.turn || has(g.face(id), "Swiftness");
+  !isJResonator(g.face(id)) || (g.thing(id)!.state.arrived ?? 0) < g.table.turn || has(g.face(id), "Swiftness");
 
 const fights = (g: Game, id: Id): boolean => {
   const face = g.thing(id)?.zone === "field" ? g.face(id) : null;

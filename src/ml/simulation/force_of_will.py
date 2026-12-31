@@ -80,6 +80,10 @@ class Card:
         return len(self.cost) + self.generic
 
 
+COIN = Card("Will Coin", "stone")
+"""Pays for one will of no particular colour. Whoever goes second starts with it [1119.3]."""
+
+
 def read_card(record: Mapping[str, Any]) -> Card | str:
     """The card, or why this engine cannot play it."""
     name, types = record["name"], list(record["type"])
@@ -258,6 +262,23 @@ class Side:
     board: list[Piece] = field(default_factory=list)
     stones: list[Piece] = field(default_factory=list)
     graveyard: list[Card] = field(default_factory=list)
+    coin: bool = False
+
+    def pay(self, card: Card, really: bool = False) -> bool:
+        """Whether the cost can be paid. The will coin is gone once used, so stones go first."""
+        ready = [s for s in self.stones if not s.rested]
+        used = payment(card, [s.card for s in ready])
+        spends = used is None and self.coin
+        if spends:
+            used = payment(card, [*(s.card for s in ready), COIN])
+        if used is None:
+            return False
+        if really:
+            for i in used:
+                if i < len(ready):
+                    ready[i].rested = True
+            self.coin = self.coin and not spends
+        return True
 
 
 @dataclass
@@ -303,6 +324,7 @@ class _Table:
             self.rng.shuffle(side.deck)
             self.rng.shuffle(side.stone_deck)
         self.active = self.rng.randrange(2)
+        self.sides[1 - self.active].coin = True
         for side in self.sides:
             side.hand = [side.deck.pop() for _ in range(HAND)]
         for player in (self.active, 1 - self.active):
@@ -382,13 +404,12 @@ class _Table:
         ruler_ready = any(not r.rested for r in side.rulers)
         if now and not self.stone_called and side.stone_deck and ruler_ready:
             options.append(Option("stone", "call a magic stone"))
-        ready = [s.card for s in side.stones if not s.rested]
         seen = set()
         for i, card in enumerate(side.hand):
             if card.name in seen or not (now or "Quickcast" in card.keywords):
                 continue
             seen.add(card.name)
-            if payment(card, ready) is not None:
+            if side.pay(card):
                 data = {"hand": i, "cost": card.total_cost}
                 options.append(Option("resonator", card.name, data))
         if now and not self.no_more_battles and self._attackers():
@@ -404,9 +425,7 @@ class _Table:
     def _cast(self, player: int, at: int) -> None:
         side = self.sides[player]
         card = side.hand.pop(at)
-        ready = [s for s in side.stones if not s.rested]
-        for i in payment(card, [s.card for s in ready]) or ():
-            ready[i].rested = True
+        side.pay(card, really=True)
         self.chase.append((player, card))
         if player != self.active:
             self.answered = True
@@ -529,6 +548,7 @@ class _Table:
                 "stones": [{"name": s.card.name, "rested": s.rested} for s in side.stones],
                 "rulers": [{"name": r.card.name, "rested": r.rested} for r in side.rulers],
                 "graveyard": [c.name for c in side.graveyard],
+                "will_coin": side.coin,
             }
 
         me, foe, battle = self.sides[player], self.sides[1 - player], self.battle

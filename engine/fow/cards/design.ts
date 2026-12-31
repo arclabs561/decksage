@@ -94,7 +94,7 @@ export const design = {
     run: function* (c) {
       yield* untilEndOfTurn(c, target(c), "abilities", () => ({ abilities: [] }));
       yield* untilEndOfTurn(c, target(c), "kind", () => ({ races: ["Bear"] }));
-      yield* untilEndOfTurn(c, target(c), "set", () => ({ atk: 400, def: 400 }));
+      yield* untilEndOfTurn(c, target(c), "adjust", () => ({ atk: 400, def: 400 }));
     },
   }, quickcast, ...remnant),
 };

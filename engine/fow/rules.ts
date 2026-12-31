@@ -37,7 +37,7 @@ const NOTHING: Face = {
 };
 
 /** [909.3], in order. */
-const LAYERS = ["grant", "kind", "abilities", "other", "set", "adjust", "counters", "dependent"];
+const LAYERS = ["grant", "kind", "abilities", "other", "adjust", "counters", "dependent"];
 
 const counters: Static = {
   kind: "static",
@@ -57,10 +57,17 @@ const bonus = (g: Game, id: Id): number => {
 /** Damage is edited in this order, after the source's side has raised it [910]. */
 const DAMAGE = ["prevent", "redirect", "convert", "limit", "nullify"];
 
+/** What a ruler keeps when it goes to the field or back: it is still the same card [302.3, 1022.2]. */
+function kept({ zone, state: { rested, counters } }: { zone: string; state: State }, to: string): State {
+  if (!(zone === "ruler" && to === "field") && !(zone === "field" && to === "ruler")) return {};
+  return { ...(rested === undefined ? {} : { rested }), ...(counters ? { counters } : {}) };
+}
+
 /** The state a card starts with where it arrives. */
 function arriving(g: Game, e: EventOf<"move">): State {
-  if (e.to !== "field" && e.to !== "stones") return e.state ?? {};
-  const state: State = { rested: false, damage: 0, arrived: g.table.turn, ...e.state };
+  const same = kept(g.thing(e.id)!, e.to);
+  if (e.to !== "field" && e.to !== "stones") return { ...same, ...e.state };
+  const state: State = { rested: false, damage: 0, arrived: g.table.turn, ...same, ...e.state };
   const { abilities } = g.rulebook.base({ ...g.thing(e.id)!, state });
   return abilities.reduce((s, a) => (a.kind === "enters" ? a.change(s) : s), state);
 }
@@ -205,9 +212,10 @@ export function rulebook(library: Library): Rulebook {
       draw: {
         split: (g, e) => {
           const top = g.zone("deck", e.player).at(-1);
-          return top === undefined
-            ? [{ type: "lose", player: e.player, reason: "no card left to draw" }]
-            : [{ type: "move", id: top, to: "hand" }];
+          if (top !== undefined) return [{ type: "move", id: top, to: "hand" }];
+          // Only a player's own draw phase makes an empty deck fatal [1202.2].
+          const fatal = g.table.phase === "draw" && g.table.active === e.player;
+          return fatal ? [{ type: "lose", player: e.player, reason: "no card left to draw" }] : [];
         },
       },
       lose: {

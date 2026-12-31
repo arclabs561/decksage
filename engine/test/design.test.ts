@@ -153,19 +153,25 @@ test("Voice of the False God asks what the destroyed card was", () => {
   assert.equal(drawn([]), 0);
 });
 
-test("Charlotte's magic removes a bonus's source but not a bonus from elsewhere", () => {
-  const t = new Table(CARDS, {
+test("Charlotte's magic overwrites the bonuses there already, and not one that comes later", () => { // [902.3, 909.3g, 1129.4]
+  const start = {
     ruler: "Chamimi / Chamimi, Guardian of the Sacred Bow", stones: 6,
     field: ["Angel of Wisdom, Cherudim"], hand: ["Charlotte's Water Transformation Magic"],
-  });
+  };
+  const t = new Table(CARDS, start);
   const id = t.find("Angel of Wisdom, Cherudim");
   const { g } = t;
   t.turns(1, "judgment");
   cast(t, "Charlotte's Water Transformation Magic", id);
   const { atk, def, races, abilities } = g.face(id);
-  assert.deepEqual([atk, def, races, abilities], [800, 800, ["Bear"], []]); // 400/400, then +400/+400
+  assert.deepEqual([atk, def, races, abilities], [400, 400, ["Bear"], []]);
   t.do(g.do({ type: "clean" }));
   assert.deepEqual([g.face(id).atk, g.face(id).abilities.length > 0], [500, true]);
+  const later = new Table(CARDS, start);
+  const angel = later.find("Angel of Wisdom, Cherudim");
+  cast(later, "Charlotte's Water Transformation Magic", angel);
+  later.do(later.g.do({ type: "move", id: later.find("Chamimi", "ruler"), to: "field", state: { side: 1 } }));
+  assert.equal(later.g.face(angel).atk, 800);
 });
 
 test("a chant with Remnant works once more from the graveyard, then is removed", () => {

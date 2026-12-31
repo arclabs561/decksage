@@ -1,6 +1,7 @@
 // Setting up a game, playing it to the end, and what each player can see.
 
 import { Game } from "../core/core.ts";
+import { gainWillCoin } from "./effects.ts";
 import { Over, card, controlled, turn } from "./play.ts";
 import type { Library } from "./rules.ts";
 import { rulebook } from "./rules.ts";
@@ -47,6 +48,8 @@ export function newGame(match: Match): FowGame {
 
 export function* playGame(g: FowGame, match: Match): Play<Outcome> {
   yield* g.do({ type: "setup", decks: match.decks, shuffle: !match.arranged });
+  // Every ruler has [Energize]. In Origin and Wanderer the coin has a ruler's colour instead [1119].
+  yield* gainWillCoin({ g, self: 0, you: other(g.table.active) }, "1");
   for (const player of [0, 1] as const) {
     for (let i = 0; i < 5; i++) yield* g.do({ type: "draw", player });
   }
