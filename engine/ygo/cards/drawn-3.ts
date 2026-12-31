@@ -1,9 +1,10 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  burn, byEffect, canDraw, canSetThis, canSummon, draw, equipThis, faceUp, field, grave, inGrave, instead,
-  isMonster, isSpell, linked, monster, named, on, once, onceKey, other, placeCounter, removeCounters, setThis,
-  spellRoom, stays, summon, target, toDeckBottom, until, whenDestroyed, whileEquipped, yours,
+  burn, byEffect, canDraw, canSetThis, canSummon, choose, doomsLink, draw, equipThis, faceUp, field, grave,
+  inGrave, instead, isMonster, isSpell, isTrap, linked, monster, monsterActivated, named, negateAndDestroy, on,
+  once, onceKey, other, placeCounter, printed, removeCounters, setThis, spellRoom, stays, summon, target,
+  toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Player, Program, Scope } from "../effects.ts";
 
@@ -39,6 +40,18 @@ const wasEquipped = (s: Scope, was: Id): boolean => {
   const on = state.linked === undefined ? undefined : s.g.thing(state.linked);
   return zone === "spell" && state.linked !== undefined &&
     (s.g.table.cause !== null || (on?.zone === "monster" && !on.state.down));
+};
+
+const sendable = (s: Scope): Id[] =>
+  s.g.zone("hand", s.you).filter((id) => s.g.allows({ type: "move", id, to: "grave", how: "cost" }));
+/** Sends a card from the hand to the graveyard, which is not a discard. */
+const sendFromHand: NonNullable<Effect["cost"]> = {
+  can: (s) => sendable(s).length > 0,
+  *pay(s) {
+    for (const id of yield* choose(s, "send to graveyard", sendable(s))) {
+      yield* s.g.do({ type: "move", id, to: "grave", how: "cost" });
+    }
+  },
 };
 
 export const drawn3 = {
@@ -140,4 +153,17 @@ export const drawn3 = {
       *run(c) { if (c.g.thing(c.self) && canSummon(c, c.self)) yield* summon(c, c.self); },
     }, { optional: true, zones: ["grave"] }),
   ],
+
+  "Prime Material Falcon": [{
+    kind: "use",
+    effect: {
+      speed: 2,
+      during: ["open", "damage", "calculation"],
+      if: (s) => monsterActivated(s) !== undefined &&
+        wouldDestroy(s, (id) => isSpell(printed(s.g, id)) || isTrap(printed(s.g, id))) > 0,
+      cost: sendFromHand,
+      ...doomsLink(monsterActivated),
+      *run(c) { yield* negateAndDestroy(c, monsterActivated(c)!); },
+    },
+  }],
 } satisfies Record<string, Program>;

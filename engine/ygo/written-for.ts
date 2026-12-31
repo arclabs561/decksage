@@ -231,4 +231,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Parsec, the Interstellar Dragon": "8580248de573d7a2",
   "Backup Team": "5602a354cfe48b3d",
   "Unauthorized Bootup Device": "8b1b6172cd57f020",
+  "Prime Material Falcon": "6334775ccc25473f",
 };

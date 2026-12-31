@@ -159,3 +159,15 @@ test("a second monster destroyed with the saved one is still destroyed", () => {
   has(t, "monster", 0, "Small");
   has(t, "grave", 0, "Cub", "Dark Hole", UNION);
 });
+
+test("the Falcon stops a monster's effect that would destroy a spell or trap, for a card from the hand", () => {
+  const FALCON = "Prime Material Falcon", foe = { monster: [FALCON], spell: ["Peace"], hand: ["Dud"] };
+  const t = play({ monster: ["Sweeper"] }, foe, use("Sweeper"), `1 ${use(FALCON)}`);
+  has(t, "grave", 0, "Sweeper");
+  has(t, "spell", 1, "Peace");
+  has(t, "grave", 1, "Dud");
+  refuses(() => play({ monster: ["Sweeper"] }, { ...foe, hand: [] }, use("Sweeper"), `1 ${use(FALCON)}`));
+  // A spell that would destroy one, then a monster's effect that would destroy a monster.
+  refuses(() => play({ hand: [BROOM] }, foe, use(BROOM), `1 ${use(FALCON)}`));
+  refuses(() => play({ monster: ["Slayer"] }, { ...foe, monster: [FALCON, "Small"] }, use("Slayer"), "card:Small", `1 ${use(FALCON)}`));
+});
