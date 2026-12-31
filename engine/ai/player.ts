@@ -71,6 +71,19 @@ export function run<R>(
   return session.result;
 }
 
+/** Plays a game to the end with one kind of player in both seats. What `seat` scored: 1, 0.5 or 0. */
+export function finish<R extends Winner>(sim: Sim<R>, seat: Player2, quick: Maker<R>, seed: number): number {
+  const players = ([0, 1] as const).map((p) => quick(p, roller(seed + p)));
+  for (let n = 0; sim.session.decision && n < 5_000; n++) {
+    const decision = sim.session.decision;
+    sim.session.answer(players[decision.player]!({
+      decision, view: sim.view(decision.player), imagine: () => { throw new Error("the quick player does not look ahead"); },
+    }));
+  }
+  const winner = sim.session.result?.winner ?? null;
+  return winner === null ? 0.5 : winner === seat ? 1 : 0;
+}
+
 export interface Score {
   /** Games the first player won, with a draw as half. */
   readonly points: number;

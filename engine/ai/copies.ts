@@ -36,6 +36,8 @@ export function labeller(): (names: readonly string[]) => string[] {
 export interface Hidden {
   readonly places: readonly Id[];
   readonly fits?: (place: Id, name: string) => boolean;
+  /** Cards known to be among these, and the places each could be in. The surest first. */
+  readonly known?: readonly { readonly name: string; readonly among: readonly Id[] }[];
 }
 
 interface Dealable {
@@ -81,16 +83,30 @@ export function dealt<G extends Dealable, R>(spec: Spec<G, R>): Dealt<G, R> {
 
 function redeal<G extends Dealable>(g: G, hidden: readonly Hidden[], swap: Map<string, string>, roll: Roll): void {
   const slot = (id: Id) => g.thing(id)!.card;
-  for (const { places, fits } of hidden) {
+  for (const { places, fits = () => true, known = [] } of hidden) {
     // Sorted first, so that what is dealt does not depend on where the cards really are.
     const tokens = places.map((id) => swap.get(slot(id)) ?? slot(id)).sort((a, b) => (a < b ? -1 : 1));
     const pool = shuffled(tokens, roll);
+    const put = new Map<Id, string>();
+    const take = (id: Id, from: string[], ok: (token: string) => boolean): boolean => {
+      const at = from.findIndex(ok);
+      if (at >= 0) put.set(id, from.splice(at, 1)[0]!);
+      return at >= 0;
+    };
+    const fill = (from: string[]): boolean => places.filter((id) => !put.has(id))
+      .every((id) => take(id, from, (token) => fits(id, real(token))));
+    const left = [...pool];
+    for (const { name, among } of known) {
+      const free = among.filter((id) => places.includes(id) && !put.has(id) && fits(id, name));
+      if (free.length) take(free[roll(free.length)]!, left, (token) => real(token) === name);
+    }
+    // A known card can be put where it leaves too few that fit elsewhere. Then it is dealt like the rest.
+    if (!fill(left)) {
+      put.clear();
+      if (!fill([...pool])) throw new Error("the hidden cards do not fit where they are");
+    }
     // All are chosen before any changes, since the changes are what the places are read from.
-    const chosen = places.map((id) => {
-      const at = fits ? pool.findIndex((token) => fits(id, real(token))) : 0;
-      return [slot(id), pool.splice(Math.max(0, at), 1)[0]!] as const;
-    });
-    for (const [at, token] of chosen) swap.set(at, token);
+    for (const [token, now] of places.map((id) => [slot(id), put.get(id)!] as const)) swap.set(token, now);
   }
 }
 

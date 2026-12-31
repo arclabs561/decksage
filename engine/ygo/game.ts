@@ -36,7 +36,7 @@ export function newGame(match: Match): Duel {
   const names = !asks ? [] : [...match.library].filter(([, e]) => e.program && !isExtra(e.facts)).map(([name]) => name).sort();
   return new Game<Ygo>(rulebook(match.library), {
     turn: 0, active: match.arranged?.first ?? 0, phase: "draw", moment: "open",
-    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, specials: [0, 0], tried: [0, 0], fresh: true, names, placed: false, lost: [], spent: [], activated: [0, 0], recent: [],
+    life: [8000, 8000], attempt: null, battle: null, cause: null, banished: 0, specials: [0, 0], tried: [0, 0], fresh: true, names, placed: false, lost: [], spent: [], activated: [0, 0], shown: [], recent: [],
   }, match.seed);
 }
 
@@ -75,6 +75,7 @@ export function observe(g: Duel, player: Player): Record<string, unknown> {
     return {
       life: g.table.life[p],
       hand: g.zone("hand", p).length,
+      shown: g.table.shown.filter((s) => s.player === p).map(({ name, id }) => ({ name, id })),
       deck: g.zone("deck", p).length,
       extra: g.zone("extra", p).length,
       faceUpExtra: g.zone("extra", p).filter((id) => g.thing(id)!.state.up).map(show),

@@ -19,7 +19,8 @@ export function loadLibrary(path = process.env["DECKSAGE_YGO_FACTS"]): Library {
 
 export type Duel = Dealt<Game, Outcome>;
 
-export function deal(library: Library, decks: readonly [Setup, Setup], seed: number): Duel {
+/** With `forgetful`, players do not remember the hidden cards they have seen, for measuring what that is worth. */
+export function deal(library: Library, decks: readonly [Setup, Setup], seed: number, forgetful = false): Duel {
   const label = labeller();
   const match = {
     library: withCopies(library), seed,
@@ -29,24 +30,30 @@ export function deal(library: Library, decks: readonly [Setup, Setup], seed: num
     newGame: () => newGame(match),
     play: (g) => playGame(g, match),
     view: observe,
-    hidden: (g, viewer) => hidden(library, g, viewer),
+    hidden: (g, viewer) => hidden(library, g, viewer, forgetful),
   });
 }
 
 /**
  * What `viewer` cannot see: the other player's hand, deck and face-down cards,
- * and the order of their own deck. The other deck list is taken to be known, and
- * cards of theirs that were shown before are forgotten.
+ * and the order of their own deck. The other deck list is taken to be known.
+ * Cards of theirs that were seen before they were hidden are remembered.
  */
-function hidden(library: Library, g: Game, viewer: Player): Hidden[] {
+function hidden(library: Library, g: Game, viewer: Player, forgetful: boolean): Hidden[] {
   const foe = other(viewer);
   const down = (zone: "monster" | "spell") =>
     g.all(zone).filter((id) => g.thing(id)!.state.down && g.thing(id)!.owner === foe);
   const monsters = down("monster"), spells = down("spell");
   // A face-down card stays the sort of card that could be there.
   const sorts = new Map<Id, boolean>([...monsters, ...spells].map((id) => [id, isMonster(printed(g, id))]));
+  const known = forgetful ? [] : g.table.shown.filter((s) => s.player === foe).map(({ name, id, at }) => ({
+    name,
+    among: id !== undefined ? [id]
+      : [...g.zone("hand", foe), ...[...monsters, ...spells].filter((d) => g.thing(d)!.since > at)],
+  })).sort((a, b) => a.among.length - b.among.length);
   return [
     {
+      known,
       places: [...monsters, ...spells, ...g.zone("hand", foe), ...g.zone("deck", foe)],
       fits: (id, name) => !sorts.has(id) || isMonster(library.get(name)!.facts) === sorts.get(id),
     },

@@ -1,0 +1,70 @@
+id: "0092"
+date: "2026-12-31"
+title: "Computer player: remember the hidden cards the opponent has shown (Yu-Gi-Oh!)"
+game: yugioh
+status: "complete"
+
+hypothesis: >
+  Keeping the cards both players have seen where they can be, when the hidden
+  cards are dealt again, will make the look-ahead player pick moves that win
+  more often, because the games it imagines are nearer the real one.
+
+method:
+  type: ab_comparison
+  script: engine/ai/memory.ts
+  args: "<first seed> <games> <playouts>"
+  design: >
+    In games between two rule players, one in four of the choices made while a
+    hidden card of the other player's is known is put to the look-ahead player
+    twice: with that knowledge and without it. Where the picks differ, both are
+    played to the end by the rule player in 20 re-dealt copies that respect
+    what is known, with random numbers not used to pick, and once in the real
+    game. The measure is the difference in the share of the copies won, averaged
+    over games, with a 95% interval from the spread between games. The real
+    results are reported too, as a check that does not depend on the re-dealing.
+    Seeds 1 to 150 were for trying the scripts; measured on seeds 400001 on.
+  checks_before_measuring: >
+    In 150 games with the three decks, all 8223 remembered facts were true of
+    the real game. Something was known at 6139 of 15567 choices.
+  decision_rule: >
+    Written before measuring: make remembering the default unless the whole
+    interval is below zero, since it is what a person at the table would know.
+    Claim that it helps only if the whole interval is above zero.
+
+data:
+  training:
+    source: "none: no player is trained. Card facts come from the private card database."
+    count: 0
+
+results:
+  games: 800
+  choices_with_something_known: 14682
+  choices_asked_about: 3735
+  picks_that_differed: 571
+  playouts_per_pick: 20
+  share_won_change:
+    by_game_with_a_different_pick: {games: 304, mean: 0.0078, low: -0.0035, high: 0.0191}
+    per_different_pick: {picks: 571, mean: 0.0120, low: 0.0020, high: 0.0219}
+  real_game_change:
+    by_game_with_a_different_pick: {games: 304, mean: 0.0195, low: -0.0157, high: 0.0548}
+    per_different_pick: {picks: 571, mean: 0.0158, low: -0.0170, high: 0.0485}
+  whole_match_win_rate: "not recorded"
+
+conclusion: >
+  Not shown. By the measure chosen beforehand the gain is 0.008 with an interval
+  that includes zero, so no claim that remembering helps. It is the default, as
+  the rule written beforehand said, since nothing shows harm and a person at the
+  table would remember. The interval per pick is above zero, but picks in one
+  game are not independent and it was not the measure chosen. Some picks differ
+  only because the re-dealing used other random numbers, which dilutes any
+  effect. The rule player, which finishes the games, does not use the memory.
+
+summary:
+  data: "no training; 800 engine games between three small decks"
+  metric: "share of playouts won, remembering minus forgetting"
+  result: "+0.008 per game with a changed pick (-0.004 to 0.019), not shown to help"
+
+artifacts:
+  - engine/ai/memory.ts
+  - engine/ygo/shown.ts
+  - engine/test/ygo-shown.test.ts

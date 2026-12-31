@@ -2,6 +2,7 @@
 
 import type * as Core from "../core/core.ts";
 import type { Id, Play, Player } from "../core/core.ts";
+import type { Shown } from "./shown.ts";
 
 export type { Id, Play, Player };
 export const other = (p: Player): Player => (p === 0 ? 1 : 0);
@@ -171,6 +172,8 @@ export interface Table {
   readonly spent: readonly string[];
   /** How many effects each player has activated so far. */
   readonly activated: readonly [number, number];
+  /** Hidden cards that both players know about, because they were seen. */
+  readonly shown: readonly Shown[];
   /** What has happened that can be responded to now. */
   readonly recent: readonly Event[];
 }

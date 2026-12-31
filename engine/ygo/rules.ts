@@ -4,6 +4,7 @@ import { isFree, isLink, places } from "./board.ts";
 import type {
   Event, EventOf, Face, Facts, Game, Id, Player, Program, Rulebook, State, Zone,
 } from "./types.ts";
+import { after, before } from "./shown.ts";
 import { other } from "./types.ts";
 
 /** A card and what it does. `program` is missing only if nobody has written one. */
@@ -383,6 +384,21 @@ export function rulebook(library: Library): Rulebook {
       commit: (w: { table(change: object): void }, e: EventOf<typeof type>, g: Game) => {
         if (g.table.fresh) w.table({ fresh: false });
         return commit(w, e, g);
+      },
+    };
+  }
+  // Whatever moves or turns a card over can show it, or hide one that has been seen.
+  for (const type of ["move", "flip", "open", "turn down", "control"] as const) {
+    const rule = book.events[type] as { commit(w: unknown, e: Event, g: Game): Event | void };
+    const { commit } = rule;
+    (book.events as Record<string, object>)[type] = {
+      commit: (w: { table(change: object): void }, e: EventOf<typeof type>, g: Game) => {
+        const was = before(g, e.id, printed(g, e.id).name);
+        const done = commit(w, e, g);
+        const now = done?.type === "move" ? done.now : g.thing(e.id) ? e.id : undefined;
+        const shown = after(g, was, now, e.type === "move" && e.how === "draw");
+        if (shown !== g.table.shown) w.table({ shown });
+        return done;
       },
     };
   }

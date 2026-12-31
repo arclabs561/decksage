@@ -3,8 +3,8 @@
 // pick differently, both picks are played to the end from there by the rule player, in the same re-dealt copies.
 // One line per difference: the seed, both picks and the share of playouts each won.
 
-import { run, roller } from "./player.ts";
-import type { Maker, Player2, Sim } from "./player.ts";
+import { finish, roller, run } from "./player.ts";
+import type { Maker } from "./player.ts";
 import type { Outcome } from "../ygo/game.ts";
 import { named } from "./lookahead.ts";
 import { judged, rules } from "./ygo-rules.ts";
@@ -15,18 +15,6 @@ const [first = 1, games = 10, playouts = 40] = process.argv.slice(2).map(Number)
 const library = loadLibrary(), game = load(library), quick = rules(library), judge = judged(library);
 const wide = named(`${process.argv[5] ?? "lookahead:4,4,1,0.03"},99`, quick, judge);
 const narrow = named(`${process.argv[5] ?? "lookahead:4,4,1,0.03"}`, quick, judge);
-
-function finish(sim: Sim<Outcome>, seat: Player2, seed: number): number {
-  const players = ([0, 1] as const).map((p) => quick(p, roller(seed + p)));
-  for (let n = 0; sim.session.decision && n < 5_000; n++) {
-    const decision = sim.session.decision;
-    sim.session.answer(players[decision.player]!({
-      decision, view: sim.view(decision.player), imagine: () => { throw new Error("not asked for"); },
-    }));
-  }
-  const winner = sim.session.result?.winner ?? null;
-  return winner === null ? 0.5 : winner === seat ? 1 : 0;
-}
 
 let fetches = 0, over = 0;
 for (let seed = first; seed < first + games; seed++) {
@@ -51,7 +39,7 @@ for (let seed = first; seed < first + games; seed++) {
         for (let i = 0; i < playouts; i++) {
           const sim = asked.imagine(roller(at * 7919 + i));
           sim.session.answer([pick]);
-          points += finish(sim, seat, i * 2);
+          points += finish(sim, seat, quick, i * 2);
         }
         return points / playouts;
       });

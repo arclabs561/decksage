@@ -34,8 +34,11 @@ that. A better player is at most a better pilot `P` for a later measurement.
   see is dealt again: the other player's hand, deck and face-down cards, and the
   order of both decks. What is dealt does not depend on where those cards really
   are, and a test checks that.
-- The other player's deck list is assumed known. Cards of theirs that were shown
-  earlier are forgotten. Both are simplifications.
+- The other player's deck list is assumed known, which is a simplification. Their
+  hidden cards that both players have seen, such as one searched for or a monster
+  turned face-down, are remembered (experiment 0092). `engine/ygo/shown.ts` works
+  that out from public moves only: when a card with that name turns up, it is taken
+  to be the one that was seen, since nobody at the table could tell.
 - Players are built in order: random, a short list of priorities, look-ahead.
   Each is measured against the one below it.
 - A comparison plays every seed twice with the players swapped and the decks and
