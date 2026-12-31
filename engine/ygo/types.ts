@@ -120,6 +120,9 @@ export interface Battle {
   readonly target: Id | null;
   /** Whether the damage has been worked out. */
   readonly fought?: boolean;
+  readonly negated?: boolean;
+  /** Whether the Battle Phase ends after this. */
+  readonly last?: boolean;
 }
 
 export interface Table {
@@ -168,7 +171,7 @@ export type Event =
   | { type: "destroy all"; ids: readonly Id[]; battle?: boolean }
   | { type: "destroy"; id: Id; battle?: boolean; to?: Zone }
   | { type: "doom"; id: Id; saved?: boolean }
-  | { type: "mark"; id: Id; by: Id }
+  | { type: "mark"; id: Id; by: Id; change: number }
   | { type: "damage"; player: Player; amount: number; source: Id; battle?: boolean }
   | { type: "life"; player: Player; change: number }
   /** Trying to summon. Nothing has moved, and this can still be negated. */
@@ -178,6 +181,8 @@ export type Event =
   | { type: "summon"; id: Id; how: How; as: Player; pos: Position; place?: number }
   | { type: "flip"; id: Id; pos: Position; summon?: boolean }
   | { type: "turn over"; id: Id; pos: Position; effect?: boolean }
+  /** Turning a monster face-down, in defence. */
+  | { type: "turn down"; id: Id }
   | { type: "open"; id: Id }
   | { type: "live"; id: Id }
   | { type: "link"; id: Id; to: Id }
@@ -190,6 +195,7 @@ export type Event =
   | { type: "negate"; link: Id }
   | { type: "fade"; id: Id }
   | { type: "attack"; id: Id; target: Id | null }
+  | { type: "negate attack"; last?: boolean }
   /** Choosing again after the other side's monsters changed. */
   | { type: "aim"; target: Id | null }
   /** The start of the damage step, before anything is turned face-up. */
@@ -208,10 +214,12 @@ export type EventOf<K extends Event["type"]> = Extract<Event, { type: K }>;
 
 /** Something an effect points at when it is activated. */
 export interface Target {
-  readonly zone: Zone;
+  readonly zones: readonly Zone[];
   readonly least?: number;
   readonly most?: number;
   ok(s: Scope, id: Id): boolean;
+  /** Asked only when it is chosen, for what is no longer so once the effect resolves. */
+  readonly now?: (s: Scope, id: Id) => boolean;
 }
 
 /** What is known while an effect resolves. */
@@ -253,6 +261,10 @@ export type Own =
   | { readonly kind: "direct" }
   /** Can attack each of the other player's monsters once. */
   | { readonly kind: "attacks all" }
+  /** Deals battle damage to the player when it beats a monster in defence. */
+  | { readonly kind: "pierces" }
+  /** Can be Special Summoned from the hand without an effect, at such times. */
+  | { readonly kind: "procedure"; readonly if: (s: Scope) => boolean }
   /** Can be summoned from the extra deck, with any one of these sets of monsters. */
   | { readonly kind: "made"; readonly how: Made; sets(s: Scope): readonly (readonly Id[])[] }
   /** Can count as this many monsters when it is tributed for a summon. */

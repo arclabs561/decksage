@@ -132,6 +132,22 @@ what doubling ATK and DEF means.
 - Rulers with only [Tag] and resonators with [Barrier] are still played only by the
   Python player.
 
+### Well-known Yu-Gi-Oh! cards (2026-12-30)
+
+- 87 cards chosen because most players know them, not at random, so they say nothing
+  about how often a new card changes the rulebook. `engine/core` did not change.
+- They needed eight additions to the rulebook: turning a monster face-down, negating
+  an attack, ending the Battle Phase early, piercing damage, a Special Summon that is
+  not an effect, control until the End Phase, targets in several zones, and tests that
+  apply only when a target is chosen.
+- 865 of 14,522 Yu-Gi-Oh! cards can now be played, 120 of them with a program.
+- 508 of 509 situations end the same as in ygopro-core. The other is still Dharc.
+- "Tribute Summoned" is read from the monster's level. That stops being right once
+  a card lowers how many tributes a monster needs.
+- Left out because the engine cannot yet play them exactly: cards that lower ATK or DEF
+  (nothing stops those at zero), cards that ask what an effect will do (Ash Blossom,
+  Stardust Dragon, Solemn Warning), tokens (Scapegoat), and dice (Snipe Hunter).
+
 ## Consequences
 
 This adds TypeScript to a Python and Go repository. It does not replace the

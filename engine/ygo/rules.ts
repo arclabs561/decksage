@@ -31,6 +31,12 @@ export function reaches(g: Game, source: Id, id: Id, face = g.face(id)): boolean
   return !face.abilities.some((a) => a.kind === "unaffected" && a.by({ g, self: id, you: thing.controller }, by));
 }
 
+/** Whether this is a face-up monster that can be turned face-down. */
+export const canTurnDown = (g: Game, id: Id): boolean => {
+  const thing = g.thing(id);
+  return thing?.zone === "monster" && !thing.state.down && !isLink(g.face(id)) && !g.face(id).kinds.includes("Token");
+};
+
 /** Whether a card starts in the extra deck. */
 export const isExtra = (f: Facts): boolean =>
   ["Fusion", "Synchro", "Xyz", "Link"].some((kind) => f.kinds.includes(kind));
@@ -89,6 +95,8 @@ export function rulebook(library: Library): Rulebook {
           return !g.thing(e.id);
         case "turn over":
           return !g.thing(e.id) || isLink(g.face(e.id));
+        case "turn down":
+          return !canTurnDown(g, e.id);
         case "destroy":
           return !onField(g.thing(e.id)?.zone);
         case "summon":
@@ -113,6 +121,8 @@ export function rulebook(library: Library): Rulebook {
           return !g.thing(e.link);
         case "negate summon":
           return !g.table.attempt;
+        case "negate attack":
+          return !g.table.battle || g.table.battle.negated === true;
         default:
           return false;
       }
@@ -207,7 +217,7 @@ export function rulebook(library: Library): Rulebook {
       mark: {
         commit: (w, e, g) => {
           const { marks = {} } = g.thing(e.id)!.state;
-          w.state(e.id, { marks: { ...marks, [e.by]: (marks[e.by] ?? 0) + 1 } });
+          w.state(e.id, { marks: { ...marks, [e.by]: (marks[e.by] ?? 0) + e.change } });
         },
       },
       damage: { commit: (w, e, g) => w.table({ life: lifeAfter(g, e.player, -e.amount) }) },
@@ -235,6 +245,13 @@ export function rulebook(library: Library): Rulebook {
       "turn over": {
         commit: (w, e, g) =>
           w.state(e.id, { pos: e.pos, ...(e.effect ? {} : { turned: g.table.turn }) }),
+      },
+      "turn down": {
+        commit: (w, e) => {
+          w.state(e.id, { down: true, pos: "defence", marks: {} });
+          // What was done to it for a while no longer applies, even if it is turned back up.
+          w.renew(e.id);
+        },
       },
       open: { commit: (w, e, g) => w.state(e.id, { down: false, arrived: g.table.turn }) },
       live: {
@@ -280,6 +297,10 @@ export function rulebook(library: Library): Rulebook {
           w.state(battle.attacker, { attacked: { turn, targets: [...targets.slice(0, -1), e.target] } });
           w.table({ battle: { ...battle, target: e.target } });
         },
+      },
+      "negate attack": {
+        commit: (w, e, g) =>
+          w.table({ battle: { ...g.table.battle!, negated: true, ...(e.last ? { last: true } : {}) } }),
       },
       "damage step": {},
       fought: { commit: (w, _, g) => w.table({ battle: { ...g.table.battle!, fought: true } }) },

@@ -174,7 +174,9 @@ function run(play: Play<unknown>, choices: readonly string[]): void {
     const idle = d.options.findIndex((o) => ["pass", "no", "end"].includes(o.kind));
     if (wanted >= 0) {
       left.shift();
-      session.answer([wanted]);
+      // If more are needed, the first of the others make up the number.
+      const rest = d.options.map((_, i) => i).filter((i) => i !== wanted);
+      session.answer([wanted, ...rest.slice(0, d.least - 1)]);
     } else if (idle >= 0) session.answer([idle]);
     else session.answer(d.options.slice(0, d.least).map((_, i) => i));
   }

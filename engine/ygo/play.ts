@@ -7,7 +7,7 @@ import {
 } from "./rules.ts";
 import type {
   Ability, Act, Effect, Event, EventOf, Fired, Game, How, Id, Item, Made, Moment, Phase, Play, Player, Position,
-  Scope, Speed, State, Target,
+  Scope, Speed, State, Target, Zone,
 } from "./types.ts";
 import { other } from "./types.ts";
 
@@ -96,6 +96,7 @@ export function* turn(g: Game): Play {
     yield* main(g);
   }
   yield* phase(g, "end");
+  yield* g.do({ type: "expire", until: "end phase" });
   yield* window(g);
   const hand = g.zone("hand", me);
   if (hand.length > LARGEST_HAND) {
@@ -302,11 +303,12 @@ interface Use {
 
 const legal = (s: Scope, target: Target, id: Id): boolean => {
   const thing = s.g.thing(id);
-  return thing?.zone === target.zone && !thing.state.doomed && target.ok(s, id);
+  return thing !== undefined && target.zones.includes(thing.zone as Zone) && !thing.state.doomed && target.ok(s, id);
 };
 
 const candidates = (s: Scope, target: Target): Id[] =>
-  s.g.all(target.zone).filter((id) => legal(s, target, id));
+  target.zones.flatMap((zone) => s.g.all(zone))
+    .filter((id) => legal(s, target, id) && (!target.now || target.now(s, id)));
 
 const onceKey = (g: Game, player: Player, { id, effect }: Use): string | null => {
   if (!effect.once) return null;
@@ -479,6 +481,17 @@ function available(g: Game, me: Player): Action[] {
       add("flip", id, () => trySummon(g, me, "flip",
         { type: "flip", id, pos: "attack", summon: true }));
     }
+  }
+  for (const id of g.zone("hand", me)) {
+    const s: Scope = { g, self: id, you: me };
+    if (!g.face(id).abilities.some((a) => a.kind === "procedure" && a.if(s))) continue;
+    if (!g.allows({ type: "attempt", id, how: "special", player: me })) continue;
+    if (!g.allows({ type: "summon", id, how: "special", as: me, pos: "attack" })) continue;
+    add("special summon", id, function* () {
+      const pos = yield* position(me);
+      const where = yield* place(g, me, "monster", id);
+      return yield* trySummon(g, me, "special", { type: "summon", id, how: "special", as: me, pos, ...where });
+    });
   }
   for (const way of makeable(g, me)) add(way.how, way.id, () => make(g, me, way));
   const swing = pendulum(g, me);
@@ -669,8 +682,10 @@ function* battlePhase(g: Game): Play {
     const chosen = choices[at!];
     if (!chosen) break;
     yield* attack(g, chosen.id, chosen.target);
+    const { last } = g.table.battle!;
     yield* g.do({ type: "battle over" });
     yield* window(g);
+    if (last) break;
   }
   yield* window(g);
 }
@@ -685,7 +700,7 @@ function* attack(g: Game, id: Id, target: Id | null): Play {
   const before = foes(g);
   yield* g.do({ type: "attack", id, target });
   yield* window(g);
-  if (!fights(g, id)) return;
+  if (g.table.battle!.negated || !fights(g, id)) return;
   const now = foes(g);
   if (now.length !== before.length || now.some((f) => !before.includes(f))) {
     // The other side's monsters changed, so the attack is chosen again.
@@ -739,7 +754,7 @@ function* fight(g: Game, id: Id, target: Id | null): Play {
     const theirs = (defends ? g.face(target).def : g.face(target).atk) ?? 0;
     if (mine > theirs) {
       beat(target);
-      if (!defends) hurt(foe, mine - theirs, id);
+      if (!defends || has(g, id, "pierces")) hurt(foe, mine - theirs, id);
     } else if (theirs > mine) {
       if (!defends) beat(id);
       hurt(me, theirs - mine, target);
