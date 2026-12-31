@@ -4,7 +4,7 @@ import { canFuse, destroyedIfTargeted, forbid, fuse, once, robs } from "../effec
 import type { Program } from "../effects.ts";
 
 export const fusion = {
-  "Polymerization": once({ if: canFuse, run: fuse }),
+  "Polymerization": once({ if: canFuse, summons: true, run: fuse }),
 
   "Spirit Reaper": [
     forbid("destroy", (s, e) => e.id === s.self && e.battle === true),

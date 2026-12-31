@@ -16,6 +16,8 @@ export type Zone =
   | "banished"
   /** Under an Xyz Monster, which is what `linked` says. Not on the field. */
   | "material"
+  /** Where tokens are made, and where they go when they leave the field. */
+  | "nowhere"
   | "chain";
 
 /** What is printed on a card, except its rules text. The database owns these. */
@@ -79,6 +81,8 @@ export interface State {
   readonly proper?: boolean;
   /** What effects have counted on it, by the card that counts. */
   readonly marks?: Readonly<Record<Id, number>>;
+  /** What a token is, since no card says so. */
+  readonly token?: Facts;
   readonly item?: Item;
 }
 
@@ -96,6 +100,8 @@ export interface Item {
   readonly targets: readonly (readonly Id[])[];
   readonly event: Event | null;
   readonly negated: boolean;
+  /** Whether its activation was negated too, and not only its effect. */
+  readonly refused?: boolean;
   /** What it spent of what can be done once a turn. */
   readonly spent: string | null;
   /** The card name its player declared. */
@@ -143,6 +149,10 @@ export interface Table {
   readonly banished: number;
   /** The last turn on which each player Special Summoned. */
   readonly specials: readonly [number, number];
+  /** The last turn on which each player tried to summon a monster in the main phase. */
+  readonly tried: readonly [number, number];
+  /** Whether nothing has been done in this phase yet. */
+  readonly fresh: boolean;
   /** The card names that can be declared. Empty if no card in the duel asks for one. */
   readonly names: readonly string[];
   /** Whether it matters to any card in the duel where others are, so that players are asked. */
@@ -171,7 +181,11 @@ export type Event =
       type: "move"; id: Id; to: Zone; how?: "destroy" | "tribute" | "discard" | "material" | "rule" | "draw" | "cost";
       as?: Player; at?: "top" | "bottom"; state?: State; summon?: How; battle?: boolean;
       from?: Zone; now?: Id;
+      /** Tributed to Normal Summon or Set another monster. */
+      forSummon?: boolean;
     }
+  /** Makes a token, which then has to be summoned. */
+  | { type: "token"; what: Facts; player: Player; id?: Id }
   | { type: "draw"; player: Player }
   | { type: "cause"; by: Table["cause"] }
   | { type: "lose"; player: Player; reason: string }
@@ -201,7 +215,8 @@ export type Event =
   /** Activating at all. Only ever asked about, to see if something forbids it. */
   | { type: "activate"; id: Id; player: Player; card: boolean }
   | { type: "chain"; player: Player; item: Item }
-  | { type: "negate"; link: Id }
+  /** Negating an activation, or only what it does if `effect`. */
+  | { type: "negate"; link: Id; effect?: boolean }
   | { type: "fade"; id: Id }
   | { type: "attack"; id: Id; target: Id | null }
   | { type: "negate attack"; last?: boolean }
@@ -263,6 +278,13 @@ export interface Effect {
   readonly forced?: boolean;
   /** Its player declares the name of a card that can be in a hand. */
   readonly declares?: boolean;
+  /**
+   * What it is sure to destroy on the field: all of `from`, or so many of them. For
+   * cards that answer such effects. An effect that might destroy nothing says nothing.
+   */
+  readonly destroys?: (c: Act) => { readonly from: readonly Id[]; readonly count?: number };
+  /** Whether it includes a Special Summon, even one that might not happen. */
+  readonly summons?: boolean;
   /** A summon its player makes straight after this has resolved. */
   readonly afterwards?: Made;
 }
@@ -273,7 +295,9 @@ export type Own =
       /** When it can be activated from the hand, if the rules would not let it. */
       readonly fromHand?: (s: Scope) => boolean }
   /** An effect its controller chooses to use. */
-  | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[] }
+  | { readonly kind: "use"; readonly effect: Effect; readonly zones?: readonly string[];
+      /** Whether the other player can use it as well. */
+      readonly either?: boolean }
   /** Has to keep pointing at a face-up monster, and one that fits, or it is destroyed. */
   | { readonly kind: "equip"; readonly to?: Target; readonly zones?: readonly string[] }
   /** Nothing a card like this does changes it. It can still be chosen, equipped, or used as a cost. */

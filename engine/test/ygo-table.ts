@@ -47,6 +47,7 @@ export const LIBRARY: Library = new Map<string, Entry>([
 export function randomGame(library: Library, deck: Setup, seed: number) {
   const match = { library, decks: [deck, deck], seed } as const;
   const g = newGame(match);
+  const silent = watch(g);
   const session = new Session(playGame(g, match));
   let n = seed * 7919 + 1;
   const roll = (below: number) => (n = (n * 48271) % 2147483647) % below;
@@ -56,7 +57,37 @@ export function randomGame(library: Library, deck: Setup, seed: number) {
     session.answer(all.slice(0, least + roll(most - least + 1)).map(({ i }) => i));
     assert.ok(session.answers.length < 20_000, "the game does not end");
   }
+  assert.deepEqual([...silent], []);
   return { match, g, session };
+}
+
+/** It may destroy a card, so it does not say that it will. */
+const MIGHT = ["Ryko, Lightsworn Hunter"];
+
+/**
+ * Names cards whose activated effect destroyed something on the field or summoned
+ * without saying so beforehand, which cards like Stardust Dragon rely on.
+ */
+function watch(g: Game): Set<string> {
+  const silent = new Set<string>();
+  const { do: does } = g;
+  g.do = function* (...events) {
+    const { cause } = g.table;
+    const top = g.all("chain").at(-1);
+    const item = cause && top !== undefined ? g.thing(top)!.state.item! : null;
+    const chain = g.all("chain").map((id) => g.thing(id)!.state.item!);
+    // Neither a monster whose summon was negated nor a card whose activation was is on the field.
+    const absent = [...(g.table.attempt?.ids ?? []), ...chain.filter((link) => link.refused).map((link) => link.source)];
+    const done = yield* does.apply(g, events);
+    if (!item || item.source !== cause!.id) return done;
+    const name = g.known(item.source).card;
+    if (done.some((e) => e.type === "summon") && !item.effect.summons) silent.add(`${name} summoned`);
+    const gone = done.some((e) => e.type === "move" && e.how === "destroy" && (e.from === "monster" || e.from === "spell") &&
+      !absent.includes(e.id));
+    if (gone && !item.effect.destroys && !MIGHT.includes(name)) silent.add(`${name} destroyed`);
+    return done;
+  };
+  return silent;
 }
 
 export const DECK: Setup = {
@@ -97,6 +128,7 @@ export const guard = (name: string): Card => [name, { pos: "defence" }];
 
 export class Table {
   readonly g: Game;
+  readonly silent: Set<string>;
 
   constructor(me: Start, foe: Start = {}, cards: Iterable<readonly [string, Entry]> = []) {
     const starts = [me, foe] as const;
@@ -126,6 +158,7 @@ export class Table {
       yield* g.do({ type: "forget" });
     })(), []);
     g.takeFired();
+    this.silent = watch(g);
   }
 
   /** Plays whole turns, making these choices when they come up. */
@@ -138,6 +171,7 @@ export class Table {
         if (!(error instanceof Over)) throw error;
       }
     })(), choices);
+    assert.deepEqual([...this.silent], []);
     return this;
   }
 

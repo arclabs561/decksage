@@ -119,6 +119,7 @@ export const drawn2 = {
         isMonster(printed(s.g, e.now!)),
       {
         if: (s) => outsideDamage(s) && canSummon(s, s.self),
+        summons: true,
         *run(c) {
           yield* summon(c, c.self);
         },
@@ -127,6 +128,7 @@ export const drawn2 = {
     summoned({
       once: "name",
       if: (s) => knights(s).length > 0,
+      summons: true,
       *run(c) {
         const [id] = yield* choose(c, "summon", knights(c));
         const now = id === undefined ? undefined : yield* summon(c, id);
@@ -146,6 +148,7 @@ export const drawn2 = {
         once: "name",
         if: (s) => pointedPlaces(s).length > 0,
         targets: [inGrave((s, f, id) => isDark(f) && !yours(s, id) && canSummon(s, id))],
+        summons: true,
         *run(c) {
           const free = c.g.thing(c.self) ? pointedPlaces(c) : [];
           if (!free.length) return;
@@ -215,6 +218,7 @@ export const drawn2 = {
       effect: {
         once: "name",
         if: (s) => sameColumn(s).length > 0 && canSummon(s, s.self),
+        summons: true,
         *run(c) {
           if (sameColumn(c).length) yield* summon(c, c.self, undefined, c.you, "special", sameColumn(c));
           yield* until(c, "turn", forbid("summon", (s, e) =>
@@ -244,6 +248,7 @@ export const drawn2 = {
       isMonster(printed(s.g, e.now!)) && isOtherSalamangreat(s.g.face(e.now!)), {
       once: "name",
       if: (s) => outsideDamage(s) && canSummon(s, s.self),
+      summons: true,
       *run(c) {
         yield* summon(c, c.self);
       },

@@ -1,17 +1,17 @@
 // Monsters that most players know.
 
 import {
-  banish, beaten, burn, canSummonFromDeck, cardInGrave, cardOnField, change, destroy, detachOne, discard,
+  banish, beaten, burn, canSummonFromDeck, cardInGrave, cardOnField, change, destroy, destroysTargets, detachOne, dooms, discard,
   discardAtRandom, draw, faceUp, field, flip, forbid, hasMaterial, inGrave, isMonster, isSpell, isTrap, mainPhase,
   mark, marks, monster, named, negateAttack, negates, on, other, plus, printed, search, sendThis, sentToGrave,
   spellOrTrap, staysSame, summonFromDeck, target, toDeckTop, toHand, tribute, tributeSummoned, until, xyz, yours, yourTurn,
 } from "../effects.ts";
-import type { Effect, Face, Id, Program, Scope } from "../effects.ts";
+import type { Face, Id, Program, Scope } from "../effects.ts";
 
 /** Brings a weak monster with this attribute from the deck when it is beaten. */
 const recruits = (attribute: string): Program => {
   const weak = (f: Face) => f.attribute === attribute && f.atk !== null && f.atk <= 1500;
-  return [beaten({ if: (s) => canSummonFromDeck(s, weak), run: (c) => summonFromDeck(c, weak, "attack") })];
+  return [beaten({ if: (s) => canSummonFromDeck(s, weak), summons: true, run: (c) => summonFromDeck(c, weak, "attack") })];
 };
 
 const theirMonster = monster((s, _, id) => !yours(s, id));
@@ -24,8 +24,6 @@ const opponent = (s: Scope): Id | undefined => {
   const id = s.self === attacker ? against : s.self === against ? attacker : null;
   return id !== null && s.g.thing(id) ? id : undefined;
 };
-
-const destroyTarget: Effect["run"] = (c) => destroy(c, target(c));
 
 export const stapleMonsters = {
   "Mystic Tomato": recruits("DARK"),
@@ -57,9 +55,9 @@ export const stapleMonsters = {
     flip({ targets: [{ ...monster(), most: 2 }], run: (c) => toHand(c, target(c)) }, true),
   ],
   "Hane-Hane": [flip({ targets: [monster()], run: (c) => toHand(c, target(c)) })],
-  "Old Vindictive Magician": [flip({ targets: [theirMonster], run: destroyTarget })],
+  "Old Vindictive Magician": [flip({ targets: [theirMonster], ...destroysTargets })],
   "Night Assailant": [
-    flip({ targets: [theirMonster], run: destroyTarget }),
+    flip({ targets: [theirMonster], ...destroysTargets }),
     on("move", (s, e) => e.now === s.self && e.from === "hand" && e.to === "grave", {
       targets: [inGrave((s, f, id) => yours(s, id) && f.kinds.includes("Flip") && f.name !== "Night Assailant")],
       run: (c) => toHand(c, target(c)),
@@ -76,7 +74,7 @@ export const stapleMonsters = {
     }),
   ],
   "Gravekeeper's Spy": [
-    flip({ if: (s) => canSummonFromDeck(s, isKeeper), run: (c) => summonFromDeck(c, isKeeper) }),
+    flip({ if: (s) => canSummonFromDeck(s, isKeeper), summons: true, run: (c) => summonFromDeck(c, isKeeper) }),
   ],
 
   "Cyber Dragon": [
@@ -88,7 +86,7 @@ export const stapleMonsters = {
     effect: {
       cost: tribute((s, _, id) => id === s.self),
       targets: [monster((s, _, id) => id !== s.self)],
-      run: destroyTarget,
+      ...destroysTargets,
     },
   }],
 
@@ -107,7 +105,7 @@ export const stapleMonsters = {
           *pay(s) { yield* mark(s, s.self, -1); },
         },
         targets: [spellOrTrap()],
-        run: destroyTarget,
+        ...destroysTargets,
       },
     },
   ],
@@ -134,9 +132,9 @@ export const stapleMonsters = {
   ],
 
   "Mobius the Frost Monarch": [
-    tributeSummoned({ targets: [{ ...spellOrTrap(), most: 2 }], run: destroyTarget }, true),
+    tributeSummoned({ targets: [{ ...spellOrTrap(), most: 2 }], ...destroysTargets }, true),
   ],
-  "Zaborg the Thunder Monarch": [tributeSummoned({ targets: [monster()], run: destroyTarget })],
+  "Zaborg the Thunder Monarch": [tributeSummoned({ targets: [monster()], ...destroysTargets })],
   "Thestalos the Firestorm Monarch": [
     tributeSummoned({
       *run(c) {
@@ -185,6 +183,6 @@ export const stapleMonsters = {
       cost: detachOne,
       *run(c) { yield* negateAttack(c); },
     }, { optional: true }),
-    on("attack", (s, e) => e.target === s.self && !hasMaterial(s), { run: (c) => destroy(c, [c.self]) }),
+    on("attack", (s, e) => e.target === s.self && !hasMaterial(s), { ...dooms((c) => [c.self]), run: (c) => destroy(c, [c.self]) }),
   ],
 } satisfies Record<string, Program>;

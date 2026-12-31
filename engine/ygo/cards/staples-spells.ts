@@ -1,8 +1,8 @@
 // Spells that most players know.
 
 import {
-  boosts, burn, canDraw, canHide, canSummon, change, changePosition, choose, destroy, destroyed,
-  discard, discardOne, draw, equip, faceUp, field, forbid, gainLife, highest, inDeck, inGrave, isMonster,
+  boosts, burn, canDraw, canHide, canSummon, change, changePosition, choose, destroy, destroyed, destroysAll,
+  destroysOne, destroysTargets, discard, dooms, discardOne, draw, equip, faceUp, field, forbid, gainLife, highest, inDeck, inGrave, isMonster,
   isSpell, isTrap, banish, link, linked, may, monster, monsterRoom, negates, once, other, payLife, plus, printed,
   search, sendToGrave, sentToGrave, shuffleDeck, spellOrTrap, stays, staysSame, summon, takeControl, target, then,
   turnDown, beforeDamage, until, yours, yourTurn,
@@ -24,16 +24,11 @@ const theirMonster = monster((s, _, id) => !yours(s, id));
 
 /** Destroys all of these cards, if there are any. */
 const wipe = (ids: (s: Scope) => Id[]): Program =>
-  once({ if: (s) => ids(s).length > 0, run: (c) => destroy(c, ids(c)) });
+  once({ if: (s) => ids(s).length > 0, ...destroysAll(ids) });
 
 /** Destroys one of the monsters this gives, which you choose. */
 const destroyOne = (ids: (s: Scope) => Id[]): Program =>
-  once({
-    if: (s) => ids(s).length > 0,
-    *run(c) {
-      yield* destroy(c, yield* choose(c, "destroy", ids(c)));
-    },
-  });
+  once({ if: (s) => ids(s).length > 0, ...destroysOne(ids) });
 
 const hits = (amount: number): Program =>
   once({ *run(c) { yield* burn(c, other(c.you), amount); } });
@@ -111,6 +106,7 @@ export const stapleSpells = {
   "Harpie's Feather Duster": wipe((s) => field(s, other(s.you), "spell")),
   "Dark Magic Attack": once({
     if: (s) => hasDarkMagician(s) && field(s, other(s.you), "spell").length > 0,
+    ...dooms((c) => field(c, other(c.you), "spell")),
     *run(c) {
       if (hasDarkMagician(c)) yield* destroy(c, field(c, other(c.you), "spell"));
     },
@@ -119,7 +115,7 @@ export const stapleSpells = {
   "Lightning Vortex": once({
     if: (s) => theirsUp(s).length > 0,
     cost: discardOne,
-    run: (c) => destroy(c, theirsUp(c)),
+    ...destroysAll(theirsUp),
   }),
 
   "Smashing Ground": destroyOne((s) => {
@@ -134,6 +130,7 @@ export const stapleSpells = {
   "Thousand Knives": once({
     if: hasDarkMagician,
     targets: [theirMonster],
+    ...dooms((c) => target(c)),
     *run(c) {
       if (hasDarkMagician(c)) yield* destroy(c, target(c));
     },
@@ -141,6 +138,7 @@ export const stapleSpells = {
 
   "Nobleman of Crossout": once({
     targets: [monster((s, _, id) => !faceUp(s, id))],
+    ...dooms((c) => target(c)),
     *run(c) {
       for (const id of target(c)) {
         const { name, kinds } = printed(c.g, id);
@@ -155,7 +153,7 @@ export const stapleSpells = {
   "Twin Twisters": once({
     cost: discardOne,
     targets: [{ ...spellOrTrap(), most: 2 }],
-    run: (c) => destroy(c, target(c)),
+    ...destroysTargets,
   }),
 
   "Cosmic Cyclone": once({
@@ -166,16 +164,19 @@ export const stapleSpells = {
 
   "De-Spell": once({
     targets: [spellOrTrap((s, f, id) => !faceUp(s, id) || isSpell(f))],
+    // A face-down card might turn out to be a trap.
+    ...dooms((c) => target(c).filter((id) => faceUp(c, id))),
     run: (c) => destroy(c, target(c).filter((id) => isSpell(printed(c.g, id)))),
   }),
 
   "Remove Trap": once({
     targets: [spellOrTrap((s, f, id) => faceUp(s, id) && isTrap(f))],
-    run: (c) => destroy(c, target(c)),
+    ...destroysTargets,
   }),
 
   "Monster Reborn": once({
     targets: [inGrave((s, _, id) => canSummon(s, id))],
+    summons: true,
     *run(c) {
       for (const id of target(c)) yield* summon(c, id);
     },
@@ -185,6 +186,7 @@ export const stapleSpells = {
     {
       cost: payLife(() => 800),
       targets: [inGrave((s, _, id) => yours(s, id) && canSummon(s, id))],
+      summons: true,
       *run(c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "attack");

@@ -1,27 +1,24 @@
 // Traps that most players know.
 
 import {
-  burn, canDraw, cannotAttack, cardActivated, destroy, destroyed, discardOne, banish, draw, faceUp, field, forbid,
+  burn, canDraw, cannotAttack, cardActivated, destroy, destroyed, destroysAll, destroysTargets, discardOne, dooms,
+  doomsLink, banish, draw, faceUp, field, forbid,
   isTrap, justNow, justSummoned, levelOf, monster, monsterActivated, negateAndDestroy, negateAttack,
-  negateSummon, negates, once, other, payLife, printed, setFromHand, spellOrTrap, stays, target, theirAttacker, toHand,
+  negateSummon, negates, once, other, payLife, printed, setFromHand, spellOrTrap, stays, target, theirAttacker, toHand, tryingSpecial,
   until, yours, yourTurn,
 } from "../effects.ts";
-import type { Act, Id, Play, Program, Scope } from "../effects.ts";
+import type { Act, Effect, Id, Play, Program, Scope } from "../effects.ts";
 
 const theyAttacked = (s: Scope): boolean => !yourTurn(s) && justNow(s, "attack", () => true);
 /** Does something to the monster that has just attacked. */
-const answersAttack = (run: (c: Act, id: Id) => Play): Program =>
+const answersAttack = (run: (c: Act, id: Id) => Play, does: Pick<Effect, "destroys"> = {}): Program =>
   once({
+    ...does,
     targets: [theirAttacker],
     *run(c) {
       for (const id of target(c)) yield* run(c, id);
     },
   });
-
-/** The summon that is being tried, if it is a special one and nothing has responded yet. */
-const trySpecial = (s: Scope): boolean =>
-  s.g.table.attempt !== null && !["normal", "set", "flip"].includes(s.g.table.attempt.how) &&
-  !s.g.all("chain").length;
 
 const attackers = (s: Scope): Id[] =>
   field(s, other(s.you)).filter((id) => s.g.thing(id)!.state.pos === "attack");
@@ -30,9 +27,9 @@ const all = (s: Scope): readonly Id[] => s.g.all("monster");
 export const stapleTraps = {
   "Mirror Force": once({
     if: (s) => theyAttacked(s) && attackers(s).length > 0,
-    run: (c) => destroy(c, attackers(c)),
+    ...destroysAll(attackers),
   }),
-  "Sakuretsu Armor": answersAttack((c, id) => destroy(c, [id])),
+  "Sakuretsu Armor": answersAttack((c, id) => destroy(c, [id]), dooms((c) => target(c))),
   "Dimensional Prison": answersAttack(function* (c, id) { yield* banish(c, [id]); }),
   "Magic Cylinder": answersAttack(function* (c, id) {
     if (yield* negateAttack(c)) yield* burn(c, other(c.you), c.g.face(id).atk ?? 0);
@@ -46,17 +43,18 @@ export const stapleTraps = {
       ...monster((s, f, id) => faceUp(s, id) && (f.atk ?? 0) >= 1000),
       now: (s, id) => !yours(s, id) && justSummoned(s, id, ["normal", "flip"]),
     }],
-    run: (c) => destroy(c, target(c)),
+    ...destroysTargets,
   }),
   "Torrential Tribute": once({
     if: (s) => all(s).some((id) => justSummoned(s, id)),
-    run: (c) => destroy(c, all(c)),
+    ...destroysAll(all),
   }),
 
   "Compulsory Evacuation Device": once({ targets: [monster()], run: (c) => toHand(c, target(c)) }),
 
   "Dust Tornado": once({
     targets: [spellOrTrap((s, _, id) => !yours(s, id))],
+    ...dooms((c) => target(c)),
     *run(c) {
       if (yield* destroyed(c, target(c))) yield* setFromHand(c);
     },
@@ -66,6 +64,7 @@ export const stapleTraps = {
     once: "activation",
     if: (s) => !yourTurn(s),
     targets: [monster((s, f, id) => faceUp(s, id) && !yours(s, id) && (f.atk ?? 0) <= s.g.table.life[other(s.you)])],
+    ...dooms((c) => target(c)),
     *run(c) {
       for (const id of target(c)) {
         const amount = printed(c.g, id).atk ?? 0;
@@ -77,8 +76,9 @@ export const stapleTraps = {
 
   "Solemn Strike": once({
     during: ["open", "summon", "calculation"],
-    if: (s) => monsterActivated(s) !== undefined || trySpecial(s),
+    if: (s) => monsterActivated(s) !== undefined || tryingSpecial(s),
     cost: payLife(() => 1500),
+    ...doomsLink(monsterActivated),
     *run(c) {
       const activated = monsterActivated(c);
       if (activated !== undefined) yield* negateAndDestroy(c, activated);

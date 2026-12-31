@@ -1,7 +1,7 @@
 // Spells and traps named most often in Konami's reports of tournament games in 2009 and 2010.
 
 import {
-  banish, banishedCard, banishesInstead, canDraw, canSummon, cardOnField, choose, destroy, destroyed, discard, discardA, discardAtRandom, discardOne, draw, faceUp, field,
+  banish, banishedCard, banishesInstead, canDraw, canSummon, cardOnField, choose, destroy, destroyed, destroysTargets, dooms, doomsLink, discard, discardA, discardAtRandom, discardOne, draw, faceUp, field,
   forbid, grave, inDeck, inGrave, isMonster, isTrap, justSummoned, mill, monster, monsterActivated, monsterRoom, named,
   negateAndDestroy, negates, noSpecials, on, once,
   other, payDeck, payLife, printed, roomFor, search, sendToGrave, shuffleDeck, spellOrTrap, stays, summon, takeControl,
@@ -29,10 +29,12 @@ export const playedSpells = {
       now: (s, id) => justSummoned(s, id),
       every: true,
     }],
+    ...dooms((c) => target(c)),
     *run(c) { yield* destroyed(c, target(c), "banished"); },
   }),
   "Saber Slash": once({
     if: (s) => sabers(s) > 0 && slashed(s).length >= sabers(s),
+    ...dooms(slashed, sabers),
     *run(c) {
       const many = sabers(c), there = slashed(c);
       if (many && there.length >= many) yield* destroy(c, yield* choose(c, "destroy", there, many));
@@ -131,7 +133,7 @@ export const playedSpells = {
     kind: "card",
     stays: false,
     fromHand: (s) => !field(s, s.you, "spell").length && field(s, other(s.you), "spell").length > 1,
-    effect: { targets: [spellOrTrap((s, _, id) => faceUp(s, id))], run: (c) => destroy(c, target(c)) },
+    effect: { targets: [spellOrTrap((s, _, id) => faceUp(s, id))], ...destroysTargets },
   }],
   "Mind Crush": once({
     if: (s) => s.g.zone("hand", s.you).length > 0 && s.g.zone("hand", other(s.you)).length > 0,
@@ -146,6 +148,7 @@ export const playedSpells = {
     during: ["open", "damage", "calculation"],
     if: (s) => monsterActivated(s) !== undefined,
     cost: discardOne,
+    ...doomsLink(monsterActivated),
     run: (c) => negateAndDestroy(c, monsterActivated(c)!),
   }),
   "Trap Dustshoot": once({
@@ -159,6 +162,7 @@ export const playedSpells = {
     if: (s) => roomFor(s, 2) &&
       both(s, "monster").some((id) => faceUp(s, id) && isSaber(s.g.face(id))),
     targets: [{ ...inGrave((s, f, id) => isSaber(f) && canSummon(s, id)), least: 2, most: 2 }],
+    summons: true,
     *run(c) {
       // Both or neither.
       if (target(c).length < 2 || !roomFor(c, 2)) return;
@@ -170,7 +174,7 @@ export const playedSpells = {
     if: (s) => both(s, "monster").length + both(s, "spell").filter((id) => id !== s.self).length > 2,
     cost: tribute((_, f) => f.race === "Winged Beast"),
     targets: [{ ...cardOnField(), least: 2, most: 2 }],
-    run: (c) => destroy(c, target(c)),
+    ...destroysTargets,
   }),
   "Trap Stun": once({ run: (c) => until(c, "turn", negates((s, f, id) => isTrap(f) && id !== s.self)) }),
   "Beckoning Light": once({

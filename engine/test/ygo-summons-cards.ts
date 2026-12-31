@@ -1,7 +1,7 @@
 // Made-up cards for Fusion and Pendulum Summons.
 
 import { fusion } from "../ygo/cards/fusion.ts";
-import { destroy, linkWith, monster as anyMonster, once, spellOrTrap, target } from "../ygo/effects.ts";
+import { destroysTargets, linkWith, monster as anyMonster, once, spellOrTrap, target } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
 import type { Facts, Setup } from "../ygo/types.ts";
@@ -31,8 +31,8 @@ const OWN = new Map<string, Entry>([
     program: [linkWith(2)],
   }],
   ["Upward", { facts: { ...monster("Upward", 0, 900, 0, "Effect", "Link"), arrows: ["Top"] }, program: [linkWith(1)] }],
-  ["Any Blow", { facts: trap("Any Blow"), program: once({ targets: [anyMonster()], run: (c) => destroy(c, target(c)) }) }],
-  ["Scale Blow", { facts: trap("Scale Blow"), program: once({ targets: [spellOrTrap()], run: (c) => destroy(c, target(c)) }) }],
+  ["Any Blow", { facts: trap("Any Blow"), program: once({ targets: [anyMonster()], ...destroysTargets }) }],
+  ["Scale Blow", { facts: trap("Scale Blow"), program: once({ targets: [spellOrTrap()], ...destroysTargets }) }],
 ]);
 export const CARDS = new Map<string, Entry>([...DRAWN, ...OWN]);
 

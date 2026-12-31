@@ -6,6 +6,7 @@ import { drawn2 } from "./cards/drawn-2.ts";
 import { fusion } from "./cards/fusion.ts";
 import { playedMonsters } from "./cards/played-monsters.ts";
 import { playedSpells } from "./cards/played-spells.ts";
+import { reacting } from "./cards/reacting.ts";
 import { stapleMonsters } from "./cards/staples-monsters.ts";
 import { stapleSpells } from "./cards/staples-spells.ts";
 import { stapleTraps } from "./cards/staples-traps.ts";
@@ -27,7 +28,7 @@ export interface Programs {
 export const OURS: Programs = {
   programs: {
     ...design, ...drawn, ...drawn2, ...fusion, ...stapleSpells, ...stapleTraps, ...stapleMonsters,
-    ...playedSpells, ...playedMonsters,
+    ...playedSpells, ...playedMonsters, ...reacting,
   },
   writtenFor,
 };

@@ -2,7 +2,7 @@
 // the order they were drawn.
 
 import {
-  attach, banish, banishThis, canSummon, canTurn, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted,
+  attach, banish, banishThis, canSummon, canTurn, cardInGrave, change, changePosition, choose, destroy, destroyedIfTargeted, destroysTargets,
   canSetFromDeck, couldMake, discardOne, draw, equipOnly, equipYours, faceUp, fighting, forbid, grants, grave, inGrave, instead,
   isMonster, isSpell, justNow, link, linked, mainPhase, mark, may, monster, named, negates, on, once, other, printed, robs, sendToGrave, setFromDeck, shuffleDeck, specialSummoned,
   spellOrTrap, stays, summon, synchro, target, theirDoing, then, toExtra, toHand, tribute, until, waited, whose, winDuel, yours, yourTurn,
@@ -92,6 +92,7 @@ export const drawn = {
         once: "name",
         if: (s) => linked(s) !== undefined && otherMyutants(s, linked(s)!).length > 0,
         cost: banishThis,
+        summons: true,
         run: function* (c) {
           const was = linked(c)!;
           if (!(yield* sendToGrave(c, c.g.thing(was) ? [was] : []))) return;
@@ -115,7 +116,7 @@ export const drawn = {
     on("attack", (s, e) => e.id === linked(s), {
       targets: [spellOrTrap((s, _, id) => !yours(s, id))],
       silences: (s, answer) => answer.card && answer.player !== s.you,
-      run: (c) => destroy(c, target(c)),
+      ...destroysTargets,
     }),
   ),
 
@@ -124,6 +125,7 @@ export const drawn = {
       once: "activation",
       targets: [inGrave((s, f, id) =>
         yours(s, id) && (f.atk === 2400 || f.atk === 2800) && f.def === 1000 && canSummon(s, id, "defence"))],
+      summons: true,
       run: function* (c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "defence");
@@ -153,6 +155,7 @@ export const drawn = {
       {
         once: "name",
         if: (s) => s.g.zone("extra", s.you).some((id) => isChaosSynchro(s, id)),
+        summons: true,
         run: function* (c) {
           const there = c.g.zone("extra", c.you).filter((id) => isChaosSynchro(c, id));
           for (const id of yield* choose(c, "summon", there)) yield* summon(c, id);
@@ -181,7 +184,7 @@ export const drawn = {
   ],
 
   "Synchro Transmission": once(
-    { once: "name", if: (s) => mainPhase(s) && couldMake(s, "synchro"), *run() {}, afterwards: "synchro" },
+    { once: "name", if: (s) => mainPhase(s) && couldMake(s, "synchro"), summons: true, *run() {}, afterwards: "synchro" },
     {
       kind: "use",
       zones: ["grave"],

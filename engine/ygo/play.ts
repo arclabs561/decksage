@@ -107,7 +107,9 @@ export function* turn(g: Game): Play {
     yield* window(g);
   }
   yield* g.do({ type: "expire", until: "turn" }, { type: "expire", until: `turn ${g.table.turn}` });
-  yield* window(g);
+  // What lasted for the turn is over, so nobody may still act in it unless that set something off.
+  const late = yield* settle(g);
+  if (late.length) yield* window(g, "open", late);
 }
 
 function* phase(g: Game, name: Phase): Play {
@@ -134,6 +136,8 @@ function* window(g: Game, moment: Moment = "open", held: readonly Fired[] = []):
     if (!g.all("chain").length) break;
     if (moment !== "summon") yield* g.do({ type: "forget" });
     waiting.push(...(yield* resolveChain(g)));
+    // A summon can be answered by one chain only, even if what tried to negate it was negated.
+    if (moment === "summon") break;
   }
   // What was paid for a summon can only be responded to once the summon is over.
   if (moment !== "summon") yield* g.do({ type: "forget" });
@@ -356,14 +360,16 @@ const speedOf = (kinds: readonly string[]): Speed =>
 function uses(g: Game, player: Player): Use[] {
   const found: Use[] = [];
   const { turn, active } = g.table;
-  const add = (id: Id): void => {
+  /** Of the other player's cards, only what `either` player can use. */
+  const add = (id: Id, theirs = false): void => {
     const thing = g.thing(id)!;
     const set = thing.zone === "spell" && thing.state.down === true;
     const face = set ? printed(g, id) : g.face(id);
-    if (thing.zone === "hand" && isPendulum(face) && active === player && freeScales(g, player).length) {
+    if (!theirs && thing.zone === "hand" && isPendulum(face) && active === player && freeScales(g, player).length) {
       found.push({ id, effect: SCALE, card: true, stays: true, speed: 1, event: null });
     }
     for (const a of face.abilities as readonly Ability[]) {
+      if (theirs && !(a.kind === "use" && a.either)) continue;
       if (a.kind === "card") {
         const speed = speedOf(face.kinds);
         const waited = set && (thing.state.arrived! < turn || speed === 1);
@@ -378,8 +384,9 @@ function uses(g: Game, player: Player): Use[] {
       }
     }
   };
-  for (const zone of ["spell", "monster"] as const) controlled(g, player, zone).forEach(add);
-  for (const zone of ["hand", "grave"] as const) g.zone(zone, player).forEach(add);
+  for (const zone of ["spell", "monster"] as const) controlled(g, player, zone).forEach((id) => add(id));
+  for (const id of controlled(g, other(player), "spell")) add(id, true);
+  for (const zone of ["hand", "grave"] as const) g.zone(zone, player).forEach((id) => add(id));
   return found;
 }
 
@@ -449,7 +456,7 @@ function* main(g: Game): Play<"battle" | "end"> {
   for (;;) {
     const actions = available(g, me);
     const leave: Option[] = [{ kind: "end", label: "end turn", data: {} }];
-    if (g.table.phase === "main 1" && g.table.turn > 1) {
+    if (g.table.phase === "main 1" && g.table.turn > 1 && g.allows({ type: "phase", name: "battle" })) {
       leave.unshift({ kind: "battle", label: "battle phase", data: {} });
     }
     const [at] = yield* pick(me, "main", [...actions.map((a) => a.option), ...leave]);
@@ -465,7 +472,8 @@ function* main(g: Game): Play<"battle" | "end"> {
   }
 }
 
-const canTribute = (g: Game, id: Id): boolean => g.allows({ type: "move", id, to: "grave", how: "tribute" });
+const canTribute = (g: Game, id: Id): boolean =>
+  g.allows({ type: "move", id, to: "grave", how: "tribute", forSummon: true });
 
 /** How many tributes this monster can count as. */
 const worth = (g: Game, id: Id): number =>
@@ -491,7 +499,8 @@ function available(g: Game, me: Player): Action[] {
         if (!g.allows({ type: "attempt", id, how, player: me })) continue;
         add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
       }
-    } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell", id).length) {
+    } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell", id).length &&
+      g.allows({ type: "move", id, to: "spell", as: me, state: { down: true } })) {
       add("set", id, plain(() => toSpells(g, me, id, { down: true })));
     }
   }
@@ -540,7 +549,7 @@ function* fromHand(g: Game, me: Player, id: Id, how: "normal" | "set", need: num
         (worth(g, m) < left || places(g, me, "monster", id, [...paid, m]).length > 0));
       paid.push(...(yield* choose(g, me, "tribute", rest)));
     }
-    yield* g.do(...paid.map((t) => ({ type: "move", id: t, to: "grave", how: "tribute" }) as const));
+    yield* g.do(...paid.map((t) => ({ type: "move", id: t, to: "grave", how: "tribute", forSummon: true }) as const));
   }
   const pos = how === "set" ? "defence" : "attack";
   const where = yield* place(g, me, "monster", id);

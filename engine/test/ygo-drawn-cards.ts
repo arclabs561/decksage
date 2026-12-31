@@ -3,7 +3,7 @@
 
 import { drawn } from "../ygo/cards/drawn.ts";
 import {
-  canSummon, change, choose, destroy, equip, inGrave, monster as anyMonster, once, stays, summon, target, xyz, yours,
+  canSummon, change, choose, destroysAll, equip, inGrave, monster as anyMonster, once, stays, summon, target, xyz, yours,
 } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
 import { isExtra } from "../ygo/rules.ts";
@@ -46,6 +46,7 @@ export const CARDS = new Map<string, Entry>([
   ["Rank-Up-Magic Stand-In", {
     facts: spell("Rank-Up-Magic Stand-In"),
     program: once({
+      summons: true,
       *run(c) {
         const there = c.g.zone("extra", c.you).filter((id) => c.g.face(id).kinds.includes("Xyz"));
         for (const id of yield* choose(c, "summon", there)) yield* summon(c, id, "attack", c.you, "xyz");
@@ -59,7 +60,7 @@ export const CARDS = new Map<string, Entry>([
   ["Umi", { facts: spell("Umi", "Field"), program: stays({}) }],
   ["Wipe", {
     facts: spell("Wipe"),
-    program: once({ run: (c) => destroy(c, c.g.all("monster")) }),
+    program: once(destroysAll((c) => c.g.all("monster"))),
   }],
   ...["Red", "Blue", "Green"].map((n): [string, Entry] => [`Fire Formation - ${n}`, {
     facts: spell(`Fire Formation - ${n}`, "Continuous"), program: stays({}),
@@ -71,6 +72,7 @@ export const CARDS = new Map<string, Entry>([
       effect: {
         once: "card",
         targets: [inGrave((s, f, id) => yours(s, id) && f.level === 3 && canSummon(s, id))],
+        summons: true,
         *run(c) {
           for (const id of target(c)) yield* summon(c, id, "attack");
         },

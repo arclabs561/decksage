@@ -47,7 +47,11 @@ export const controlled = (g: Game, player: Player, zone: Zone): Id[] =>
   g.all(zone).filter((id) => g.thing(id)!.controller === player);
 
 /** What a card is, even if it is face-down. */
-export const printed = (g: Game, id: Id): Face => g.rulebook.base({ ...g.known(id), state: {} });
+export const printed = (g: Game, id: Id): Face => {
+  const thing = g.known(id);
+  const { token } = thing.state;
+  return g.rulebook.base({ ...thing, state: token ? { token } : {} });
+};
 
 const NO_MONSTER = { attribute: null, race: null, level: null, atk: null, def: null, arrows: [] };
 const NOTHING: Face = { ...NO_MONSTER, name: "", kinds: [], abilities: [] };
@@ -71,12 +75,14 @@ export function rulebook(library: Library): Rulebook {
   const book: Rulebook = {
     layers: LAYERS,
     always: [],
-    base: ({ card, state: { down, as } }) => {
+    base: ({ card, state: { down, as, token } }) => {
+      if (token) return { ...token, abilities: [] };
       if (!card) return NOTHING;
       if (down) return HIDDEN;
       return as ? { ...faceOf(card), ...NO_MONSTER, kinds: as } : faceOf(card);
     },
-    reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain" && zone !== "material",
+    reached: (zone) => zone !== "deck" && zone !== "extra" && zone !== "chain" && zone !== "material" &&
+      zone !== "nowhere",
     works: (thing, ability) => {
       const zones = "zones" in ability ? ability.zones : undefined;
       if (inScale(thing)) return thing.state.live === true && !!zones?.includes("scale");
@@ -90,6 +96,8 @@ export function rulebook(library: Library): Rulebook {
       if (cause && "id" in e && !used && g.thing(e.id) && !reaches(g, cause.id, e.id)) return true;
       switch (e.type) {
         case "move":
+          // A token cannot be sent anywhere to pay for something.
+          return !g.thing(e.id) || (e.how === "cost" && g.thing(e.id)!.state.token !== undefined);
         case "doom":
         case "mark":
           return !g.thing(e.id);
@@ -98,7 +106,8 @@ export function rulebook(library: Library): Rulebook {
         case "turn down":
           return !canTurnDown(g, e.id);
         case "destroy":
-          return !onField(g.thing(e.id)?.zone);
+          // One in the hand is destroyed only when its own effect is negated.
+          return !onField(g.thing(e.id)?.zone) && g.thing(e.id)?.zone !== "hand";
         case "attempt":
           return (e.how === "normal" || e.how === "set") && !["normal", undefined].includes(only(g, e.id));
         case "summon":
@@ -159,12 +168,16 @@ export function rulebook(library: Library): Rulebook {
           w.table({ turn: turn + 1, active: turn === 0 ? active : other(active), spent: [] });
         },
       },
-      phase: { commit: (w, e) => w.table({ phase: e.name }) },
+      phase: { commit: (w, e) => w.table({ phase: e.name, fresh: true }) },
       moment: { commit: (w, e) => w.table({ moment: e.name }) },
       forget: { commit: (w) => w.table({ recent: [] }) },
       move: {
         commit: (w, e, g) => {
-          const { zone, state: { proper } } = g.thing(e.id)!;
+          const { zone, state: { proper, token } } = g.thing(e.id)!;
+          if (token && !onField(e.to)) {
+            w.remove(e.id);
+            return { ...e, from: zone as Zone, to: "nowhere" };
+          }
           // A Pendulum card goes face-up to the extra deck, unless it never got to the field.
           const up = e.to === "grave" && onField(zone) && isPendulum(printed(g, e.id)) && !refused(g, e.id);
           const back = (e.to === "hand" || e.to === "deck") && isExtra(printed(g, e.id));
@@ -174,6 +187,7 @@ export function rulebook(library: Library): Rulebook {
           const made = ["synchro", "xyz", "link", "fusion"].includes(e.summon ?? "");
           const state: State = {
             arrived: g.table.turn,
+            ...(token ? { token } : {}),
             ...(up ? { up } : {}),
             ...(onField(e.to) ? { home: controller, came: { how: e.summon, from } } : {}),
             ...(made || (proper && (onField(e.to) || e.to === "grave" || e.to === "banished"))
@@ -196,6 +210,9 @@ export function rulebook(library: Library): Rulebook {
           }
           return { ...e, to, from, now };
         },
+      },
+      token: {
+        commit: (w, e) => ({ ...e, id: w.create(e.what.name, e.player, "nowhere", { token: e.what }) }),
       },
       draw: {
         split: (g, e) => {
@@ -232,7 +249,9 @@ export function rulebook(library: Library): Rulebook {
       attempt: {
         commit: (w, e, g) => {
           const ids = [...(g.table.attempt?.ids ?? []), e.id];
-          w.table({ attempt: { ids, how: e.how, player: e.player, negated: false } });
+          const tried: [number, number] = [...g.table.tried];
+          tried[e.player] = g.table.turn;
+          w.table({ attempt: { ids, how: e.how, player: e.player, negated: false }, tried });
         },
       },
       "negate summon": {
@@ -289,8 +308,8 @@ export function rulebook(library: Library): Rulebook {
       negate: {
         commit: (w, e, g) => {
           const item = g.thing(e.link)!.state.item!;
-          w.state(e.link, { item: { ...item, negated: true } });
-          if (item.effect.once === "activation") w.table({ spent: g.table.spent.filter((key) => key !== item.spent) });
+          w.state(e.link, { item: { ...item, negated: true, ...(e.effect ? {} : { refused: true }) } });
+          if (!e.effect && item.effect.once === "activation") w.table({ spent: g.table.spent.filter((key) => key !== item.spent) });
         },
       },
       fade: { commit: (w, e) => w.remove(e.id) },
@@ -344,6 +363,16 @@ export function rulebook(library: Library): Rulebook {
       },
     };
   }
+  for (const type of ["move", "attack", "flip", "turn over", "attempt", "chain", "shift"] as const) {
+    const rule = book.events[type] as { commit(w: unknown, e: Event, g: Game): Event | void };
+    const { commit } = rule;
+    (book.events as Record<string, object>)[type] = {
+      commit: (w: { table(change: object): void }, e: EventOf<typeof type>, g: Game) => {
+        if (g.table.fresh) w.table({ fresh: false });
+        return commit(w, e, g);
+      },
+    };
+  }
   return book;
 }
 
@@ -361,8 +390,8 @@ const fits = (g: Game, { id, how, own }: EventOf<"summon">): boolean => {
 
 /** Whether this is a spell or trap whose activation has been negated. */
 const refused = (g: Game, id: Id): boolean => g.all("chain").some((link) => {
-  const { source, card, negated } = g.thing(link)!.state.item!;
-  return source === id && card && negated;
+  const { source, card, refused: negated } = g.thing(link)!.state.item!;
+  return source === id && card && negated === true;
 });
 
 /** The place asked for, or the first free one if that is taken. */

@@ -2,11 +2,12 @@
 
 import {
   banish, banishFromGrave, banishThis, beats, beaten, bringFromDeck, burn, canSummon, canSummonFromDeck, cannotAttack,
-  cardInGrave, cardOnField, change, changePosition, choose, chosenBelow, destroy, discard, discardA, discardAtRandom, discardOne,
-  discardThisToGrave, draw, faceUp, field, flip, forbid, gain, giveUp, grave, inDeck, inDeckToSummon, inGrave, instead, isMonster,
+  cardInGrave, cardOnField, change, changePosition, choose, chosenBelow, destroy, destroysAll,
+  destroysTargets, discard, discardA, discardAtRandom, discardOne,
+  discardThisToGrave, dooms, doomsLink, draw, faceUp, field, flip, forbid, gain, giveUp, grave, inDeck, inDeckToSummon, inGrave, instead, isMonster,
   levelOf, mainPhase, mark, marks, may, mill, monster, monsterActivated, named, negateAndDestroy, negateAttack, negateSummon, noSpecials, on, onField,
   other, payDeck, payLife, pickNumber, plus, printed, robs, search, sendThis, sentToGrave, silence, specialSummoned, spellOrTrap, staysSame,
-  summon, summonFromDeck, summonedBy, synchro, target, targeted, then, toHand, tribute, tributeSummoned, until, whose, yourEnd,
+  summon, summonFromDeck, summonedBy, synchro, target, targeted, then, toHand, tribute, tributeSummoned, tryingSpecial, until, whose, yourEnd,
   yours, yourTurn,
 } from "../effects.ts";
 import type { Ability, Effect, Face, Id, Program, Scope } from "../effects.ts";
@@ -36,10 +37,10 @@ const fromYourGrave = (test: (f: Face) => boolean) =>
 
 const only = (by: "normal" | "effect" | "procedure" | "procedure first"): Ability => ({ kind: "only", by });
 
-const destroyTargets: Effect["run"] = (c) => destroy(c, target(c));
-const summonTarget = (pos?: "attack" | "defence"): Effect["run"] => function* (c) {
-  for (const id of target(c)) yield* summon(c, id, pos);
-};
+const summonsTarget = (pos?: "attack" | "defence"): Pick<Effect, "run" | "summons"> => ({
+  summons: true,
+  *run(c) { for (const id of target(c)) yield* summon(c, id, pos); },
+});
 const mills = (many: number): Ability => yourEnd(function* (c) { yield* mill(c, many); });
 
 /** Your fighting monster and the one it fights, before the damage is worked out. */
@@ -89,7 +90,7 @@ export const playedMonsters = {
   "XX-Saber Faultroll": [
     only("procedure"),
     { kind: "procedure", if: (s) => count(s, isSaber) > 1 },
-    { kind: "use", effect: { once: "card", targets: [fromYourGrave(smallSaber)], run: summonTarget() } },
+    { kind: "use", effect: { once: "card", targets: [fromYourGrave(smallSaber)], ...summonsTarget() } },
   ],
   "XX-Saber Darksoul": [{
     ...on("move", (s, e) => e.now === s.self && e.to === "grave" && onField(e.from) && whose(s, e.id) === s.you, {
@@ -108,12 +109,13 @@ export const playedMonsters = {
       targets: [monster((s, _, id) => s.g.table.battle?.attacker === id)],
       *run(c) { if (target(c).length) yield* negateAttack(c); },
     }, { optional: true }),
-    beats({ targets: [fromYourGrave(smallSaber)], run: summonTarget() },
+    beats({ targets: [fromYourGrave(smallSaber)], ...summonsTarget() },
       (s, id) => s.g.known(id).state.pos === "defence"),
   ],
   "XX-Saber Boggart Knight": [
     summonedBy("normal", {
       if: (s) => s.g.zone("hand", s.you).some((id) => smallSaber(s.g.face(id)) && canSummon(s, id)),
+      summons: true,
       *run(c) {
         const ready = c.g.zone("hand", c.you).filter((id) => smallSaber(c.g.face(id)) && canSummon(c, id));
         for (const id of yield* choose(c, "summon", ready)) yield* summon(c, id);
@@ -122,7 +124,7 @@ export const playedMonsters = {
     { kind: "synchro limit", ok: (s, made) => isSaber(printed(s.g, made)) },
   ],
   "XX-Saber Emmersblade": [
-    beaten({ if: (s) => canSummonFromDeck(s, smallSaber), run: (c) => summonFromDeck(c, smallSaber) }),
+    beaten({ if: (s) => canSummonFromDeck(s, smallSaber), summons: true, run: (c) => summonFromDeck(c, smallSaber) }),
   ],
   "X-Saber Pashuul": [
     forbid("destroy", (s, e) => e.id === s.self && e.battle === true),
@@ -135,7 +137,7 @@ export const playedMonsters = {
   ],
   "XX-Saber Hyunlei": [
     synchro(undefined, (_, f) => isSaber(f)),
-    summonedBy("synchro", { targets: [{ ...spellOrTrap(), most: 3 }], run: destroyTargets }),
+    summonedBy("synchro", { targets: [{ ...spellOrTrap(), most: 3 }], ...destroysTargets }),
   ],
   "XX-Saber Gottoms": [
     synchro(undefined, (_, f) => f.attribute === "EARTH"),
@@ -172,6 +174,7 @@ export const playedMonsters = {
   "Blackwing - Shura the Blue Flame": [
     beats({
       if: (s) => canSummonFromDeck(s, (f) => isWing(f) && f.atk !== null && f.atk <= 1500),
+      summons: true,
       *run(c) {
         const weak = (f: Face) => isWing(f) && f.atk !== null && f.atk <= 1500;
         for (const id of yield* bringFromDeck(c, weak)) yield* silence(c, id);
@@ -198,7 +201,7 @@ export const playedMonsters = {
   ],
   "Blackwing - Blizzard the Far North": [
     only("normal"),
-    summonedBy("normal", { targets: [fromYourGrave(upTo(4, isWing))], run: summonTarget("defence") }),
+    summonedBy("normal", { targets: [fromYourGrave(upTo(4, isWing))], ...summonsTarget("defence") }),
   ],
   "Blackwing - Bora the Spear": [
     { kind: "procedure", if: (s) => count(s, (f) => isWing(f) && f.name !== "Blackwing - Bora the Spear") > 0 },
@@ -213,6 +216,7 @@ export const playedMonsters = {
       effect: {
         targets: [inGrave((s, f, id) => yours(s, id) && id !== s.self && isWing(f) && !f.kinds.includes("Tuner") &&
           wingsOfLevel(s, (levelOf(s, id) ?? -99) + 1).length > 0)],
+        summons: true,
         *run(c) {
           const [id] = target(c);
           if (id === undefined || !c.g.thing(c.self)) return;
@@ -243,6 +247,7 @@ export const playedMonsters = {
       effect: {
         if: (s) => s.g.thing(s.self)!.state.pos === "attack",
         targets: [spellOrTrap((s, _, id) => !yours(s, id))],
+        ...dooms((c) => target(c)),
         *run(c) {
           const thing = c.g.thing(c.self);
           if (thing?.zone !== "monster" || thing.state.down || thing.state.pos !== "attack") return;
@@ -258,7 +263,7 @@ export const playedMonsters = {
   "Lumina, Lightsworn Summoner": [
     {
       kind: "use",
-      effect: { once: "card", cost: discardOne, targets: [fromYourGrave(upTo(4, isSworn))], run: summonTarget() },
+      effect: { once: "card", cost: discardOne, targets: [fromYourGrave(upTo(4, isSworn))], ...summonsTarget() },
     },
     mills(3),
   ],
@@ -273,7 +278,7 @@ export const playedMonsters = {
       effect: {
         if: (s) => everything(s).length > 1,
         cost: payLife(() => 1000),
-        run: (c) => destroy(c, everything(c).filter((id) => id !== c.self)),
+        ...destroysAll((c) => everything(c).filter((id) => id !== c.self)),
       },
     },
     mills(4),
@@ -281,12 +286,13 @@ export const playedMonsters = {
   "Wulf, Lightsworn Beast": [
     only("effect"),
     on("move", (s, e) => e.now === s.self && e.from === "deck" && e.to === "grave", {
+      summons: true,
       *run(c) { if (c.g.thing(c.self) && canSummon(c, c.self)) yield* summon(c, c.self); },
     }, { zones: ["grave"] }),
   ],
   "Celestia, Lightsworn Angel": [
     {
-      ...tributeSummoned({ cost: payDeck(4), targets: [{ ...theirCard, most: 2 }], run: destroyTargets }, true),
+      ...tributeSummoned({ cost: payDeck(4), targets: [{ ...theirCard, most: 2 }], ...destroysTargets }, true),
       when: (s, e) => e.type === "move" && e.now === s.self && e.summon === "normal" &&
         s.g.table.recent.some((r) => r.type === "move" && r.how === "tribute" && isSworn(printed(s.g, r.id))),
     },
@@ -318,8 +324,7 @@ export const playedMonsters = {
         during: ["summon"],
         if: (s) => {
           const { attempt } = s.g.table;
-          return attempt !== null && attempt.player !== s.you && attempt.ids.length === 1 &&
-            !["normal", "set", "flip"].includes(attempt.how) && !s.g.all("chain").length;
+          return tryingSpecial(s) && attempt!.player !== s.you && attempt!.ids.length === 1;
         },
         cost: giveUp,
         run: (c) => negateSummon(c),
@@ -336,6 +341,7 @@ export const playedMonsters = {
         forced: true,
         if: (s) => monsterActivated(s) !== undefined,
         cost: tribute((s, _, id) => id === s.self),
+        ...doomsLink((s) => (chosenBelow(s, monsterActivated(s)) ? monsterActivated(s) : undefined)),
         // Of two that answer one effect, only the one right after it negates anything.
         *run(c) {
           const below = monsterActivated(c);
@@ -346,7 +352,7 @@ export const playedMonsters = {
   ],
   "Fossil Dyna Pachycephalo": [
     ...noSpecials(() => true),
-    flip({ run: (c) => destroy(c, everyone(c).filter((id) => specialSummoned(c, id))) }),
+    flip(destroysAll((c) => everyone(c).filter((id) => specialSummoned(c, id)))),
   ],
   "Plaguespreader Zombie": [{
     kind: "use",
@@ -361,6 +367,7 @@ export const playedMonsters = {
           }
         },
       },
+      summons: true,
       *run(c) {
         const now = c.g.thing(c.self) ? yield* summon(c, c.self) : undefined;
         if (now === undefined) return;
@@ -374,6 +381,7 @@ export const playedMonsters = {
   "Goyo Guardian": [
     synchro((_, f) => f.attribute === "EARTH"),
     beats({
+      summons: true,
       *run(c) {
         const id = c.event?.type === "move" ? c.event.now! : -1;
         if (c.g.thing(id) && canSummon(c, id, "defence")) yield* summon(c, id, "defence");
@@ -401,7 +409,7 @@ export const playedMonsters = {
   ],
   "Black Rose Dragon": [
     synchro(),
-    summonedBy("synchro", { run: (c) => destroy(c, everything(c)) }),
+    summonedBy("synchro", destroysAll(everything)),
     {
       kind: "use",
       effect: {
@@ -423,6 +431,11 @@ export const playedMonsters = {
   "Ally of Justice Catastor": [
     synchro(),
     on("damage step", (s, e) => catastorsFoe(s, e.id, e.target) !== undefined, {
+      ...dooms((c) => {
+        const { attacker, target: against } = c.g.table.battle!;
+        const foe = attacker === c.self ? against : attacker;
+        return foe === null ? [] : [foe];
+      }),
       *run(c) {
         const { attacker, target: against } = c.g.table.battle!;
         const foe = attacker === c.self ? against : attacker;
@@ -434,7 +447,7 @@ export const playedMonsters = {
     synchro(),
     change("adjust", (s, _, id) => id === s.self, (s, f) =>
       plus(f, 100 * [...grave(s, 0), ...grave(s, 1)].filter((id) => isWarrior(s.g.face(id))).length)),
-    beaten({ targets: [inGrave((s, f, id) => isWarrior(f) && canSummon(s, id))], run: summonTarget() }),
+    beaten({ targets: [inGrave((s, f, id) => isWarrior(f) && canSummon(s, id))], ...summonsTarget() }),
   ],
   "D.D. Crow": [{
     kind: "use",
@@ -456,7 +469,7 @@ export const playedMonsters = {
   "Dark Armed Dragon": [
     only("procedure"),
     { kind: "procedure", if: (s) => grave(s, s.you).filter((id) => isDark(s.g.face(id))).length === 3 },
-    { kind: "use", effect: { cost: banishFromGrave(isDark), targets: [cardOnField()], run: destroyTargets } },
+    { kind: "use", effect: { cost: banishFromGrave(isDark), targets: [cardOnField()], ...destroysTargets } },
   ],
   "Chaos Sorcerer": [
     only("procedure first"),
@@ -500,6 +513,7 @@ export const playedMonsters = {
       once: "name",
       if: (s) => field(s, s.you).length < 5 && inDeckToSummon(s, upTo(3, isBeast)) > 1,
       cost: giveUp,
+      summons: true,
       *run(c) {
         if (field(c, c.you).length > 3 || inDeckToSummon(c, upTo(3, isBeast)) < 2) return;
         const two = yield* bringFromDeck(c, upTo(3, isBeast), 2);
@@ -525,6 +539,7 @@ export const playedMonsters = {
   "Super-Nimble Mega Hamster": [
     flip({
       if: (s) => canSummonFromDeck(s, upTo(3, isBeast)),
+      summons: true,
       *run(c) { yield* bringFromDeck(c, upTo(3, isBeast), 1, "defence", true); },
     }, true),
   ],
@@ -537,7 +552,7 @@ export const playedMonsters = {
   "Mezuki": [{
     kind: "use",
     zones: ["grave"],
-    effect: { cost: banishThis, targets: [fromYourGrave(isZombie)], run: summonTarget() },
+    effect: { cost: banishThis, targets: [fromYourGrave(isZombie)], ...summonsTarget() },
   }],
   "Card Trooper": [
     {
@@ -564,6 +579,7 @@ export const playedMonsters = {
   "Debris Dragon": [
     summonedBy("normal", {
       targets: [fromYourGrave((f) => f.atk !== null && f.atk <= 500)],
+      summons: true,
       *run(c) {
         for (const id of target(c)) {
           const now = yield* summon(c, id, "attack");
@@ -582,6 +598,7 @@ export const playedMonsters = {
       once: "card",
       if: (s) => inDeck(s, isPlant, ["grave"]),
       cost: tribute((s, f, id) => faceUp(s, id) && isPlant(f)),
+      summons: true,
       run: (c) => summonFromDeck(c, isPlant),
     },
   }],
@@ -592,6 +609,7 @@ export const playedMonsters = {
       during: ["open", "damage", "calculation"],
       if: (s) => targeted(s, (id) => onField(s.g.thing(id)?.zone)) !== undefined,
       cost: tribute((s, f, id) => faceUp(s, id) && isPlant(f)),
+      ...doomsLink(targeted),
       run: (c) => negateAndDestroy(c, targeted(c)!),
     },
   }],

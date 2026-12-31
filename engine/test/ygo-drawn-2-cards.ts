@@ -2,7 +2,7 @@
 
 import { drawn2 } from "../ygo/cards/drawn-2.ts";
 import {
-  canSummon, change, destroy, equip, inGrave, linked, linkWith, monster as anyMonster, once, search,
+  canSummon, change, destroysTargets, equip, inGrave, linked, linkWith, monster as anyMonster, once, search,
   spellOrTrap, stays, summon, target, toHand,
 } from "../ygo/effects.ts";
 import type { Entry } from "../ygo/rules.ts";
@@ -46,11 +46,11 @@ export const CARDS = new Map<string, Entry>([
   lasting(spell("Temple of the Kings", "Continuous")),
   lasting({ ...spell("Temple Guide", "Continuous"), mentions: ["Temple of the Kings"] }),
   ["Pointed Blow", {
-    facts: trap("Pointed Blow"), program: once({ targets: [anyMonster()], run: (c) => destroy(c, target(c)) }),
+    facts: trap("Pointed Blow"), program: once({ targets: [anyMonster()], ...destroysTargets }),
   }],
   ["Spell Blow", {
     facts: trap("Spell Blow"),
-    program: once({ during: ["open", "calculation"], targets: [spellOrTrap()], run: (c) => destroy(c, target(c)) }),
+    program: once({ during: ["open", "calculation"], targets: [spellOrTrap()], ...destroysTargets }),
   }],
   plain(monster("Some Apophis", 4, 1200, 1000)),
   plain(pendulum("Vaylantz Page", 1)),
@@ -74,6 +74,7 @@ export const CARDS = new Map<string, Entry>([
     facts: spell("Come Back"),
     program: once({
       targets: [inGrave((s, _, id) => canSummon(s, id))],
+      summons: true,
       *run(c) {
         for (const id of target(c)) yield* summon(c, id);
       },

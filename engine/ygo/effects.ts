@@ -8,7 +8,7 @@ import {
   canTurnDown, controlled, inScale, isMonster, isSpell, isTrap, onField, printed, reaches,
 } from "./rules.ts";
 import type {
-  Ability, Act, Effect, Event, EventOf, Face, Forbid, How, Id, Item, Made, Play, Player, Position, Program,
+  Ability, Act, Effect, Event, EventOf, Face, Facts, Forbid, How, Id, Item, Made, Play, Player, Position, Program,
   Replace, Scope, Static, Target, Trigger, Zone,
 } from "./types.ts";
 import { other } from "./types.ts";
@@ -264,7 +264,8 @@ export function* fuse(s: Scope): Play {
 
 /** So many monsters whose level is this monster's rank. */
 export const xyz = (count: number): Ability =>
-  made("xyz", (s, set, rank) => set.length === count && set.every((id) => levelOf(s, id) === rank));
+  made("xyz", (s, set, rank) => set.length === count &&
+    set.every((id) => levelOf(s, id) === rank && !s.g.face(id).kinds.includes("Token")));
 
 /** At least so many monsters. One with links can count as one, or as all of its links. */
 export const linkWith = (
@@ -385,7 +386,7 @@ export const banishFromGrave = (...tests: readonly ((face: Face) => boolean)[]):
  * which those are, so if some card in the deck could not get there, none can pay.
  */
 export const payDeck = (count: number): Cost => ({
-  can: (s) => canDraw(s, count) &&
+  can: (s) => hasInDeck(s, count, s.you) &&
     s.g.zone("deck", s.you).every((id) => s.g.allows({ type: "move", id, to: "grave", how: "cost" })),
   *pay(s) { yield* mill(s, count); },
 });
@@ -479,6 +480,9 @@ export const canSummon = (s: Scope, id: Id, pos: Position = "attack"): boolean =
 /** Your free places that this monster points at. */
 export const pointedPlaces = (s: Scope): number[] =>
   faceUp(s, s.self) ? pointsAt(s.g, s.self, s.you).filter((at) => isFree(s.g, s.you, "monster", at)) : [];
+/** Whether a summon is being tried and nothing has responded yet, so that it can be negated. */
+export const tryingToSummon = (s: Scope): boolean => s.g.table.attempt !== null && !s.g.all("chain").length;
+export const tryingSpecial = (s: Scope): boolean => tryingToSummon(s) && isSpecial(s.g.table.attempt!.how);
 /** The free places next to a card. */
 export const nextTo = (s: Scope, id: Id): number[] => (s.g.thing(id) ? beside(s.g, id) : []);
 /** Your monster place in the same column as this card, if it is free. */
@@ -490,7 +494,9 @@ export const sameColumn = (s: Scope): number[] => {
 export const canTurn = (s: Scope, id: Id): boolean => !isLink(s.g.face(id));
 export const canHide = (s: Scope, id: Id): boolean => canTurnDown(s.g, id);
 export const canDraw = (s: Scope, count: number, player = s.you): boolean =>
-  s.g.zone("deck", player).length >= count;
+  hasInDeck(s, count, player) &&
+  s.g.zone("deck", player).slice(-count).every((id) => s.g.allows({ type: "move", id, to: "hand", how: "draw" }));
+const hasInDeck = (s: Scope, count: number, player: Player): boolean => s.g.zone("deck", player).length >= count;
 /** Those of these cards for which this is highest. */
 export const highest = (ids: readonly Id[], value: (id: Id) => number): Id[] => {
   const top = Math.max(...ids.map(value));
@@ -499,9 +505,54 @@ export const highest = (ids: readonly Id[], value: (id: Id) => number): Id[] => 
 /** Whether nothing in a battle's damage step is going on. */
 export const outsideDamage = (s: Scope): boolean => !["damage", "calculation"].includes(s.g.table.moment);
 
+// What effects are sure to do ---------------------------------------------------
+
+type Doomed = NonNullable<Effect["destroys"]>;
+/** For an effect that is sure to destroy these, or so many of them, among other things. */
+export const dooms = (ids: (c: Act) => readonly Id[], count?: (c: Act) => number): { destroys: Doomed } =>
+  ({ destroys: (c) => ({ from: ids(c), ...(count ? { count: count(c) } : {}) }) });
+
+/** An effect that destroys these and does nothing else. */
+export const destroysAll = (ids: (c: Act) => readonly Id[]): Pick<Effect, "run" | "destroys"> =>
+  ({ ...dooms(ids), run: (c) => destroy(c, ids(c)) });
+export const destroysTargets = destroysAll((c) => target(c));
+
+/** An effect that destroys one of these, which its player chooses when it resolves. */
+export const destroysOne = (ids: (c: Act) => readonly Id[]): Pick<Effect, "run" | "destroys"> => ({
+  ...dooms(ids, () => 1),
+  *run(c) { yield* destroy(c, yield* choose(c, "destroy", ids(c))); },
+});
+
+/**
+ * For an effect that negates a link of the chain and destroys its card. A card whose
+ * activation is negated is not on the field any more by then, so it does not count,
+ * but one that only has its effect negated is.
+ */
+export const doomsLink = (link: (s: Scope) => Id | undefined, effectOnly = false): { destroys: Doomed } => dooms((c) => {
+  const below = link(c);
+  return below === undefined || (itemOf(c, below).card && !effectOnly) ? [] : [itemOf(c, below).source];
+});
+
+/** How many such cards on the field the effect this card answers would destroy at least. */
+export const wouldDestroy = (s: Scope, test: (id: Id) => boolean = () => true): number => {
+  const below = answered(s);
+  if (below === undefined) return 0;
+  const { effect, source: self, event, targets, declared } = itemOf(s, below);
+  const doomed = effect.destroys?.({ g: s.g, self, you: s.g.thing(below)!.controller, event, targets, declared });
+  if (!doomed) return 0;
+  const { from, count = from.length } = doomed;
+  return count - from.filter((id) => !onField(s.g.thing(id)?.zone) || !test(id)).length;
+};
+
+/** The link this card answers, if it includes a Special Summon. */
+export const wouldSummon = (s: Scope): Id | undefined => {
+  const below = answered(s);
+  return below !== undefined && itemOf(s, below).effect.summons ? below : undefined;
+};
+
 const itemOf = (s: Scope, chainLink: Id) => s.g.thing(chainLink)!.state.item!;
 /** The chain link this card answers. */
-const answered = (s: Scope): Id | undefined =>
+export const answered = (s: Scope): Id | undefined =>
   s.g.all("chain").findLast((id) => itemOf(s, id).source !== s.self);
 /** What kind of card a chain link comes from, as it was when it was activated. */
 const kindsOf = (s: Scope, chainLink: Id): readonly string[] => {
@@ -519,6 +570,9 @@ export const monsterActivated = (s: Scope): Id | undefined => {
   const below = answered(s);
   return below !== undefined && !itemOf(s, below).card && kindsOf(s, below).includes("Monster") ? below : undefined;
 };
+
+/** The chain link this card answers, if it is a card being activated or a monster's effect. */
+export const activated = (s: Scope): Id | undefined => cardActivated(s) ?? monsterActivated(s);
 
 /** The chain link this card answers, if that did not have to be activated for the same reason as this one. */
 export const chosenBelow = (s: Scope, link: Id | undefined): link is Id => link !== undefined && !itemOf(s, link).effect.forced;
@@ -551,7 +605,8 @@ export function* banish(s: Scope, ids: readonly Id[]): Play<Id[]> {
 
 /** Sends cards to the graveyard without destroying them, and says whether any went. */
 export function* sendToGrave(s: Scope, ids: readonly Id[]): Play<boolean> {
-  return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "grave" }) as const))).length > 0;
+  const done = yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "grave" }) as const));
+  return done.some((e) => e.type === "move" && e.to !== "nowhere");
 }
 
 export function* toHand(s: Scope, ids: readonly Id[]): Play {
@@ -607,7 +662,14 @@ export function* winDuel(s: Scope): Play {
   yield* s.g.do({ type: "lose", player: other(s.you), reason: printed(s.g, s.self).name });
 }
 
-/** Negates a link of the chain and destroys its card. */
+/** Negates what a link of the chain does but not its activation, and says whether that destroyed its card. */
+export function* negateEffect(s: Scope, chainLink: Id): Play<boolean> {
+  const { source } = itemOf(s, chainLink);
+  yield* s.g.do({ type: "negate", link: chainLink, effect: true });
+  return yield* destroyed(s, [source]);
+}
+
+/** Negates the activation of a link of the chain and destroys its card. */
 export function* negateAndDestroy(s: Scope, chainLink: Id): Play {
   const { source } = s.g.thing(chainLink)!.state.item!;
   yield* s.g.do({ type: "negate", link: chainLink });
@@ -693,6 +755,32 @@ export function* summon(
   const where = yield* place(s.g, as, "monster", id, to);
   const done = yield* s.g.do({ type: "summon", id, how, as, pos, ...where, ...(down ? { down } : {}) });
   return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
+}
+
+// Tokens -----------------------------------------------------------------------
+
+export const token = (name: string, attribute: string, race: string, level: number, atk = 0, def = 0): Facts =>
+  ({ name, kinds: ["Monster", "Normal", "Token"], attribute, race, level, atk, def });
+
+/** Whether you could Special Summon so many tokens. */
+export const canMakeTokens = (s: Scope, count: number): boolean =>
+  roomFor(s, count) && s.g.allows({ type: "attempt", id: s.self, how: "special", player: s.you });
+
+/** Special Summons so many of a token at once, or none if they do not all fit, and returns what they are. */
+export function* makeTokens(s: Scope, what: Facts, count: number, given?: Position): Play<Id[]> {
+  if (!canMakeTokens(s, count)) return [];
+  const made = yield* s.g.do(...Array.from({ length: count }, () => ({ type: "token", what, player: s.you }) as const));
+  const taken: number[] = [];
+  const events: EventOf<"summon">[] = [];
+  for (const id of made.flatMap((e) => (e.type === "token" ? [e.id!] : []))) {
+    const pos = given ?? (yield* position(s.you));
+    const free = places(s.g, s.you, "monster").filter((n) => !taken.includes(n));
+    const where = yield* place(s.g, s.you, "monster", id, free);
+    taken.push(where.place!);
+    events.push({ type: "summon", id, how: "special", as: s.you, pos, ...where });
+  }
+  const done = yield* s.g.do(...events);
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []));
 }
 
 /** Moves a card to a place next to it, which its player picks, and perhaps makes it another kind of spell. */
