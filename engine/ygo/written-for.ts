@@ -234,4 +234,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Prime Material Falcon": "6334775ccc25473f",
   "Remote Rebirth": "bf4bdd36d21b2841",
   "Dark Diviner": "509afe90010f142c",
+  "Lightning, Dragon Ruler of Drafts": "8a6a7ba1aece18e1",
 };

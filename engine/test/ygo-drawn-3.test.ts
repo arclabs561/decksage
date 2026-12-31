@@ -235,3 +235,21 @@ test("Dark Diviner leaves a weaker monster alone, and sends three cards only for
   has(t, "grave", 1, "Small", "Small", "Small", "Small");
   has(play({ monster: [DIVINER, "Slayer"] }, { monster: ["Small"] }, use("Slayer"), "card:Small"), "grave", 1, "Small");
 });
+
+const BOLT = "Lightning, Dragon Ruler of Drafts", TEMPEST = "Tempest, Dragon Ruler of Storms";
+test("Lightning is discarded with a Dragon or WIND monster to bring Tempest, which cannot attack that turn", () => {
+  for (const other of ["Breeze", "Ember"]) {
+    const t = play({ hand: [BOLT, other, "Small"], deck: [TEMPEST, "Small"] }, {}, use(BOLT));
+    has(t, "monster", 0, TEMPEST);
+    has(t, "grave", 0, BOLT, other);
+  }
+  const me = { hand: [BOLT, "Breeze"], deck: [TEMPEST, "Small", "Small"] };
+  refuses(() => play(me, {}, use(BOLT), "battle", `${TEMPEST} -> player`));
+  assert.equal(long(3, me, {}, use(BOLT), "0 end", "1 end", "battle", `${TEMPEST} -> player`).life[1], 5600);
+});
+
+test("Lightning needs the right monster beside it and Tempest in the deck, and works once a turn", () => {
+  refuses(() => play({ hand: [BOLT, "Small"], deck: [TEMPEST, "Small"] }, {}, use(BOLT)));
+  refuses(() => play({ hand: [BOLT, "Breeze"] }, {}, use(BOLT)));
+  refuses(() => play({ hand: [BOLT, BOLT, "Breeze", "Breeze"], deck: [TEMPEST, TEMPEST, "Small"] }, {}, use(BOLT), "card:Breeze", use(BOLT)));
+});

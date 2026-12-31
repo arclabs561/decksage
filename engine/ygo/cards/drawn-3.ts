@@ -1,11 +1,11 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  beats, burn, byEffect, canDraw, canSetThis, canSummon, change, choose, doomsLink, draw, equipThis, faceUp, field,
-  forbid, grave, inGrave, instead, isMonster, isSpell, isTrap, linked, mill, monster, monsterActivated, named,
-  negateAndDestroy, on, once, onceKey, other, placeCounter, pointedTheirs, printed, removeCounters, setThis,
-  spellRoom, stays, staysSame, summon, synchro, target, toDeckBottom, until, whenDestroyed, whileEquipped,
-  wouldDestroy, yours,
+  beats, bringFromDeck, burn, byEffect, canDraw, cannotAttack, canSetThis, canSummon, canSummonFromDeck, change,
+  choose, discard, doomsLink, draw, equipThis, faceUp, field, forbid, grave, inGrave, instead, isMonster, isSpell,
+  isTrap, linked, mill, monster, monsterActivated, named, negateAndDestroy, on, once, onceKey, other, placeCounter,
+  pointedTheirs, printed, removeCounters, setThis, spellRoom, stays, staysSame, summon, synchro, target,
+  toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Player, Program, Scope } from "../effects.ts";
 
@@ -61,6 +61,13 @@ const stronger = (s: Scope): Id | undefined => {
   if (typeof id !== "number" || !s.g.thing(id) || !s.g.thing(s.self) || !faceUp(s, id) || !faceUp(s, s.self)) return undefined;
   return (s.g.face(id).atk ?? 0) > (s.g.face(s.self).atk ?? 0) ? id : undefined;
 };
+
+const isTempest = (f: Face): boolean => f.name === "Tempest, Dragon Ruler of Storms";
+/** The other cards that can be discarded with Lightning. */
+const gusts = (s: Scope): Id[] => s.g.zone("hand", s.you).filter((id) => {
+  const face = s.g.face(id);
+  return id !== s.self && isMonster(face) && (face.race === "Dragon" || face.attribute === "WIND");
+});
 
 export const drawn3 = {
   "Code A Ancient Ruins": stays(
@@ -201,4 +208,25 @@ export const drawn3 = {
     }),
     beats({ takes: ["deck"], *run(c) { yield* mill(c, 3, other(c.you)); } }, undefined, false),
   ],
+
+  "Lightning, Dragon Ruler of Drafts": [{
+    kind: "use",
+    zones: ["hand"],
+    effect: {
+      once: "name",
+      if: (s) => canSummonFromDeck(s, isTempest),
+      cost: {
+        can: (s) => gusts(s).length > 0,
+        *pay(s) { yield* discard(s, [s.self, ...(yield* choose(s, "discard", gusts(s)))]); },
+      },
+      summons: true,
+      takes: ["deck"],
+      *run(c) {
+        for (const id of yield* bringFromDeck(c, isTempest)) {
+          const same = staysSame(c, id);
+          for (const rule of cannotAttack(same)) yield* until(c, "turn", rule);
+        }
+      },
+    },
+  }],
 } satisfies Record<string, Program>;
