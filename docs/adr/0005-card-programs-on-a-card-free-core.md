@@ -212,6 +212,32 @@ ygopro allows it, and Konami's Damage Step page does not say. Extra Links are re
 - When two Doomcaliber Knights answer one effect, only the first one's negation counts.
   A ruling page kept by players says so, and ygopro-core agrees.
 
+### Cards that answer what an effect is about to do (2026-12-31)
+
+- An effect can now say what it is sure to destroy (`destroys`) and whether it includes a
+  Special Summon (`summons`). Cards such as Stardust Dragon and Solemn Warning read that
+  while the effect waits on the chain. Most effects get it from the word that does the
+  destroying (`destroysTargets`, `destroysAll`), so there is nothing to keep in step.
+- Rejected: working it out by running the effect in a copy of the duel. It would ask the
+  players questions, and "sure to" is about the text, not about one outcome.
+- An effect that says nothing would be missed without a sound. So every test duel watches
+  for effects that destroy or summon without having said so, and fails.
+- Tokens are made as a thing with its own facts and then summoned like any other monster,
+  so whatever stops a Special Summon stops them too. One that leaves the field is gone.
+- Negating an activation is now told apart from negating only the effect. After Scapegoat,
+  a player may summon again in the first case and not in the second.
+- Three rules were wrong and are fixed. A summon can be answered by one chain only. Nobody
+  can act in a turn once what lasted for that turn has ended. A card whose effect in the
+  hand is negated goes to the graveyard.
+- With these nine cards came 21 others that tournaments used from 2011 on, such as
+  Maxx "C", Droll & Lock Bird, Fiendish Chain and Forbidden Lance. 963 cards can now be
+  played, 218 with a program. 951 of 953 situations end the same as in ygopro-core. Of the
+  different cards in a match report, the engine can play 78% on average in 2009, 68% in
+  2010 and 44% in 2011.
+- Still missing: a rule that keeps being checked (Gozen Match), the end of the Battle Phase
+  as a moment (Evenly Matched), effects that depend on the column (Infinite Impermanence),
+  and "missing the timing".
+
 ## Consequences
 
 This adds TypeScript to a Python and Go repository. It does not replace the
