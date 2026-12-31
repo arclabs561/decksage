@@ -25,22 +25,7 @@ export function deal(library: Library, decks: readonly [Deck, Deck], seed: numbe
     decks: decks.map((d) => ({ rulers: label(d.rulers), main: label(d.main), stones: label(d.stones) })) as
       unknown as [Deck, Deck],
   };
-  return dealt({ newGame: () => newGame(match), play: (g) => playGame(g, match), view, hidden });
-}
-
-/**
- * `observe`, which fails while a spell is being cast: the card is on the chase
- * before what it does there is known. Such a card is left off until it is.
- */
-function view(g: Game, player: Player): ReturnType<typeof observe> {
-  const cast = {
-    all: (zone: string) => g.all(zone).filter((id) => zone !== "chase" || g.thing(id)!.state.item),
-    zone: (zone: string, owner: Player) => g.zone(zone, owner),
-    face: (id: number) => g.face(id),
-    thing: (id: number) => g.thing(id),
-    table: g.table,
-  };
-  return observe(cast as unknown as Game, player);
+  return dealt({ newGame: () => newGame(match), play: (g) => playGame(g, match), view: observe, hidden });
 }
 
 /**

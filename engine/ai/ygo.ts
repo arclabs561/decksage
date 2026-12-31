@@ -14,10 +14,7 @@ import type { Dealt, Hidden } from "./copies.ts";
 
 export function loadLibrary(path = process.env["DECKSAGE_YGO_FACTS"]): Library {
   if (!path) throw new Error("set DECKSAGE_YGO_FACTS to the card database's yugioh_facts.json");
-  const rows = JSON.parse(readFileSync(path, "utf8")) as (Row & { id?: unknown })[];
-  // The database's own card number is left out: `observe` spreads a card's facts
-  // over the id of the thing on the board, so this column would replace it.
-  return join(rows.map(({ id: _, ...row }) => row)).library;
+  return join(JSON.parse(readFileSync(path, "utf8")) as Row[]).library;
 }
 
 export type Duel = Dealt<Game, Outcome>;
