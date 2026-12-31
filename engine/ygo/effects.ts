@@ -848,12 +848,16 @@ export function* link(s: Scope, to: Id): Play {
 /** Whether there is a free place among your spells and traps. */
 export const spellRoom = (s: Scope): boolean => places(s.g, s.you, "spell").length > 0;
 
-/** Puts this monster on another as an Equip Spell. It is lost if either has gone, or there is no room. */
-export function* equipThis(s: Scope, to: Id | undefined): Play {
-  if (!s.g.thing(s.self)) return;
+/**
+ * Puts this monster on another as an Equip Spell, and returns what it is there. It is lost if either has
+ * gone, or there is no room.
+ */
+export function* equipThis(s: Scope, to: Id | undefined): Play<Id | undefined> {
+  if (!s.g.thing(s.self)) return undefined;
   if (to === undefined || !spellRoom(s)) return void (yield* sendToGrave(s, [s.self]));
   const state = { as: ["Spell", "Equip"], live: true, linked: to, ...(yield* place(s.g, s.you, "spell", s.self)) };
-  yield* s.g.do({ type: "move", id: s.self, to: "spell", as: s.you, state });
+  const done = yield* s.g.do({ type: "move", id: s.self, to: "spell", as: s.you, state });
+  return done.flatMap((e) => (e.type === "move" ? [e.now!] : []))[0];
 }
 
 export const shuffleDeck = (s: Scope): Play<unknown> =>

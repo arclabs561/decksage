@@ -80,7 +80,7 @@ export const drawn2 = {
         during: ["open", "damage"],
         if: (s) => spellRoom(s) && beforeDamage(s),
         targets: [monster((s, _, id) => faceUp(s, id) && id !== s.self)],
-        run: (c) => equipThis(c, target(c)[0]),
+        *run(c) { yield* equipThis(c, target(c)[0]); },
       },
     },
     ...whileEquipped((_, f) => ({ atk: (f.atk ?? 0) + 100, def: (f.def ?? 0) + 100 })),

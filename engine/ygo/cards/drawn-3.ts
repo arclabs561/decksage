@@ -1,9 +1,9 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  burn, canDraw, canSetThis, canSummon, draw, faceUp, field, grave, inGrave, instead, isMonster, isSpell, named,
-  once, onceKey, other, placeCounter, removeCounters, setThis, stays, summon, target, toDeckBottom, until,
-  whenDestroyed, yours,
+  burn, byEffect, canDraw, canSetThis, canSummon, draw, equipThis, faceUp, field, grave, inGrave, instead,
+  isMonster, isSpell, linked, monster, named, on, once, onceKey, other, placeCounter, removeCounters, setThis,
+  spellRoom, stays, summon, target, toDeckBottom, until, whenDestroyed, whileEquipped, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Player, Program, Scope } from "../effects.ts";
 
@@ -18,6 +18,27 @@ const unusedTeam = (s: Scope): boolean => !s.g.table.spent.includes(onceKey(s, "
 const useTeam: NonNullable<Effect["cost"]> = {
   can: unusedTeam,
   *pay(s) { yield* s.g.do({ type: "spend", what: onceKey(s, "either") }); },
+};
+
+/** Whether the Union has not been put on or taken off this turn, which are one effect between them. */
+const rested = (s: Scope): boolean => !s.g.table.spent.includes(unionKey(s));
+const unionKey = (s: Scope): string => `union ${s.self} ${s.g.known(s.self).since}`;
+const tire: NonNullable<Effect["cost"]> = {
+  can: rested,
+  *pay(s) { yield* s.g.do({ type: "spend", what: unionKey(s) }); },
+};
+/** Whether the Union would be destroyed in place of the monster it is on. One that is going too cannot be. */
+const shields = (s: Scope, ids: readonly Id[], e: { battle?: boolean }): boolean => {
+  const id = linked(s);
+  return id !== undefined && ids.includes(id) && !ids.includes(s.self) && (e.battle === true || byEffect(s, e)) &&
+    s.g.allows({ type: "destroy", id, ...(e.battle ? { battle: true } : {}) }) && s.g.allows({ type: "destroy", id: s.self });
+};
+/** Whether it was on a monster when it was destroyed, and not destroyed by the rules for having lost it. */
+const wasEquipped = (s: Scope, was: Id): boolean => {
+  const { zone, state } = s.g.known(was);
+  const on = state.linked === undefined ? undefined : s.g.thing(state.linked);
+  return zone === "spell" && state.linked !== undefined &&
+    (s.g.table.cause !== null || (on?.zone === "monster" && !on.state.down));
 };
 
 export const drawn3 = {
@@ -74,4 +95,49 @@ export const drawn3 = {
       },
     },
   ),
+
+  "Unauthorized Bootup Device": [
+    {
+      kind: "use",
+      effect: {
+        if: spellRoom,
+        cost: tire,
+        targets: [monster((s, _, id) => id !== s.self && yours(s, id) && faceUp(s, id))],
+        *run(c) {
+          if (!c.g.thing(c.self) || !faceUp(c, c.self)) return;
+          const now = yield* equipThis(c, target(c)[0]);
+          // The card is the same one there, so what it did this turn still counts.
+          if (now !== undefined) yield* tire.pay({ ...c, self: now });
+        },
+      },
+    },
+    {
+      kind: "use",
+      zones: ["spell"],
+      effect: {
+        if: (s) => canSummon(s, s.self),
+        cost: tire,
+        summons: true,
+        *run(c) {
+          const now = c.g.thing(c.self) && canSummon(c, c.self) ? yield* summon(c, c.self) : undefined;
+          if (now !== undefined) yield* tire.pay({ ...c, self: now });
+        },
+      },
+    },
+    ...whileEquipped(() => ({})),
+    instead("destroy all", (s, e) => shields(s, e.ids, e), function* (s, e) {
+      return [{ type: "destroy", id: s.self }, { ...e, ids: e.ids.filter((id) => id !== linked(s)) }];
+    }, { zones: ["spell"] }),
+    // An effect that banishes what it destroys does not destroy it as one of a group.
+    instead("destroy", (s, e) => e.to === "banished" && !e.battle && shields(s, [e.id], e), function* (s) {
+      return [{ type: "destroy", id: s.self }];
+    }, { zones: ["spell"] }),
+    on("move", (s, e) => e.now === s.self && e.to === "grave" && e.how === "destroy" && wasEquipped(s, e.id), {
+      once: "name",
+      if: (s) => canSummon(s, s.self),
+      summons: true,
+      takes: ["grave"],
+      *run(c) { if (c.g.thing(c.self) && canSummon(c, c.self)) yield* summon(c, c.self); },
+    }, { optional: true, zones: ["grave"] }),
+  ],
 } satisfies Record<string, Program>;

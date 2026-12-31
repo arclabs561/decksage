@@ -17,6 +17,8 @@ const FACTS: Readonly<Record<keyof typeof drawn3, Facts>> = {
   "Magical Explosion": trap("Magical Explosion"),
   "Parsec, the Interstellar Dragon": monster("Parsec, the Interstellar Dragon", 8, 800, 800, "Effect"),
   "Backup Team": trap("Backup Team"),
+  "Unauthorized Bootup Device":
+    of("DARK", "Machine", monster("Unauthorized Bootup Device", 1, 500, 0, "Effect", "Union")),
 };
 
 const card = (facts: Facts, program: Program = []): [string, Entry] => [facts.name, { facts, program }];

@@ -110,3 +110,52 @@ test("only one effect of Backup Team can be used in a turn, whichever it is", ()
   refuses(() => play({ monster: ["Small"] }, { spell: [set(TEAM)] }, `1 ${use(TEAM)}`, "0 end", `1 ${use(TEAM)}`));
   refuses(() => play({ monster: ["Small"] }, { spell: [set(TEAM), set(TEAM)] }, `1 ${use(TEAM)}`, `1 ${use(TEAM)}`));
 });
+
+const UNION = "Unauthorized Bootup Device";
+/** The Union already on the first monster there. */
+const equipped = (me: Start, foe: Start = {}, on = "Small"): Table => {
+  const t = new Table({ ...me, monster: [on, ...(me.monster ?? [])],
+    spell: [[UNION, { as: ["Spell", "Equip"] }], ...(me.spell ?? [])] }, foe, CARDS);
+  const id = t.g.all("monster").find((i) => t.g.known(i).card === on && t.g.thing(i)!.controller === 0)!;
+  for (const _ of t.g.do({ type: "link", id: t.find(UNION, "spell"), to: id })) assert.fail("nobody is asked anything");
+  return t;
+};
+
+test("the Union goes onto another face-up monster of its player's, and comes off again on a later turn", () => {
+  const on = play({ monster: [UNION, "Small"] }, { monster: ["Huge"] }, use(UNION));
+  has(on, "monster", 0, "Small");
+  has(on, "spell", 0, UNION);
+  refuses(() => play({ monster: [UNION, set("Small")] }, { monster: ["Huge"] }, use(UNION)));
+  has(equipped({}).turns(1, use(UNION)), "monster", 0, "Small", UNION);
+  has(long(3, { monster: [UNION, "Small"] }, {}, use(UNION), "0 end", "1 end", use(UNION)), "monster", 0, "Small", UNION);
+});
+
+test("the Union does only one of the two in a turn", () => {
+  refuses(() => play({ monster: [UNION, "Small"] }, {}, use(UNION), use(UNION)));
+  refuses(() => equipped({}).turns(1, use(UNION), use(UNION)));
+});
+
+test("the Union is destroyed in place of its monster, in battle or by an effect, and can come back once a turn", () => {
+  const fight = equipped({}, { monster: ["Huge"] }).turns(1, "battle", "Small -> Huge");
+  has(fight, "monster", 0, "Small");
+  has(fight, "grave", 0, UNION);
+  assert.equal(fight.life[0] < 8000, true);
+  const back = equipped({}, { spell: [set("Snipe")] }).turns(1, `1 ${use("Snipe")}`, yes(UNION));
+  has(back, "monster", 0, "Small", UNION);
+});
+
+test("the Union does not save its monster if both are destroyed at once, but can still come back", () => {
+  const t = equipped({ hand: ["Storm of Both"] }).turns(1, use("Storm of Both"), yes(UNION));
+  has(t, "monster", 0, UNION);
+  has(t, "grave", 0, "Small", "Storm of Both");
+});
+
+test("the Union cannot come back if it is lost because its monster has gone", () => {
+  refuses(() => equipped({ hand: ["Jinzo"] }).turns(1, "summon:Jinzo", yes(UNION)));
+});
+
+test("a second monster destroyed with the saved one is still destroyed", () => {
+  const t = equipped({ monster: ["Cub"], hand: ["Dark Hole"] }).turns(1, use("Dark Hole"));
+  has(t, "monster", 0, "Small");
+  has(t, "grave", 0, "Cub", "Dark Hole", UNION);
+});
