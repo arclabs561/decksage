@@ -353,7 +353,8 @@ const legal = (s: Scope, target: Target, id: Id): boolean => {
 
 const candidates = (s: Scope, target: Target): Id[] =>
   target.zones.flatMap((zone) => s.g.all(zone))
-    .filter((id) => legal(s, target, id) && (!target.now || target.now(s, id)));
+    .filter((id) => legal(s, target, id) && (!target.now || target.now(s, id)) &&
+      (target.every || s.g.allows({ type: "target", id, player: s.you })));
 
 const onceKey = (g: Game, player: Player, { id, effect }: Use): string | null => {
   if (!effect.once) return null;

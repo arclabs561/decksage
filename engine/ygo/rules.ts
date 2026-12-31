@@ -318,6 +318,7 @@ export function rulebook(library: Library): Rulebook {
         },
       },
       activate: {},
+      target: {},
       chain: {
         commit: (w, e, g) => {
           w.create("", e.player, "chain", { item: e.item });

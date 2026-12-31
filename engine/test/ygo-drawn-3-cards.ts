@@ -24,6 +24,8 @@ const FACTS: Readonly<Record<keyof typeof drawn3, Facts>> = {
   "Dark Diviner": monster("Dark Diviner", 4, 2000, 1000, "Synchro", "Effect"),
   "Lightning, Dragon Ruler of Drafts":
     of("WIND", "Dragon", monster("Lightning, Dragon Ruler of Drafts", 3, 500, 1800, "Effect")),
+  "Aurkus, Lightsworn Druid":
+    of("LIGHT", "Beast-Warrior", monster("Aurkus, Lightsworn Druid", 3, 1200, 1800, "Effect")),
 };
 
 const card = (facts: Facts, program: Program = []): [string, Entry] => [facts.name, { facts, program }];

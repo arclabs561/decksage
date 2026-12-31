@@ -125,6 +125,10 @@ export const cannotAttack = (test: (s: Scope, id: Id) => boolean): readonly Forb
   forbid("damage step", (s, e) => test(s, e.id)),
 ];
 
+/** Such cards cannot be chosen as targets, even one that nothing else this card does would reach. */
+export const cannotTarget = (test: (s: Scope, id: Id) => boolean): Forbid =>
+  ({ kind: "forbid", when: (s, e) => e.type === "target" && test(s, e.id) });
+
 /** Who summons a monster, which is not always whose side it goes to. */
 export const summoner = (e: EventOf<"summon">): Player => e.by ?? e.as;
 

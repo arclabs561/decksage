@@ -253,3 +253,22 @@ test("Lightning needs the right monster beside it and Tempest in the deck, and w
   refuses(() => play({ hand: [BOLT, "Breeze"] }, {}, use(BOLT)));
   refuses(() => play({ hand: [BOLT, BOLT, "Breeze", "Breeze"], deck: [TEMPEST, TEMPEST, "Small"] }, {}, use(BOLT), "card:Breeze", use(BOLT)));
 });
+
+const DRUID = "Aurkus, Lightsworn Druid", PAGE = "Lightsworn Page";
+test("while the Druid is face-up, neither player can target a Lightsworn monster, on the field or in a graveyard", () => {
+  refuses(() => play({ monster: ["Slayer"] }, { monster: [DRUID, PAGE] }, use("Slayer")));
+  refuses(() => play({ hand: [REBORN], grave: [PAGE] }, { monster: [DRUID] }, use(REBORN)));
+  refuses(() => play({ hand: [REBORN], grave: [PAGE], monster: [DRUID] }, {}, use(REBORN)));
+  // Others can still be, as can a face-down one, and any once the Druid is face-down.
+  has(play({ monster: ["Slayer"] }, { monster: [DRUID, "Small"] }, use("Slayer")), "monster", 1, DRUID);
+  has(play({ monster: ["Slayer"] }, { monster: [DRUID, set(PAGE)] }, use("Slayer")), "monster", 1, DRUID);
+  has(play({ hand: [REBORN], grave: [PAGE] }, { monster: [set(DRUID)] }, use(REBORN)), "monster", 0, PAGE);
+});
+
+test("the Druid does not stop effects that do not target", () => {
+  has(play({ hand: ["Dark Hole"] }, { monster: [DRUID, PAGE] }, use("Dark Hole")), "monster", 1);
+});
+
+test("the Druid sends two cards from the deck at the end of each of its player's turns only", () => {
+  has(long(2, { monster: [guard(DRUID)] }, {}), "grave", 0, "Small", "Small");
+});

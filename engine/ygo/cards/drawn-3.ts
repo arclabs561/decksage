@@ -1,11 +1,11 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  beats, bringFromDeck, burn, byEffect, canDraw, cannotAttack, canSetThis, canSummon, canSummonFromDeck, change,
-  choose, discard, doomsLink, draw, equipThis, faceUp, field, forbid, grave, inGrave, instead, isMonster, isSpell,
-  isTrap, linked, mill, monster, monsterActivated, named, negateAndDestroy, on, once, onceKey, other, placeCounter,
-  pointedTheirs, printed, removeCounters, setThis, spellRoom, stays, staysSame, summon, synchro, target,
-  toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yours,
+  beats, bringFromDeck, burn, byEffect, canDraw, cannotAttack, cannotTarget, canSetThis, canSummon,
+  canSummonFromDeck, change, choose, discard, doomsLink, draw, equipThis, faceUp, field, forbid, grave, inGrave,
+  instead, isMonster, isSpell, isTrap, linked, mill, monster, monsterActivated, named, negateAndDestroy, on, once,
+  onceKey, other, placeCounter, pointedTheirs, printed, removeCounters, setThis, spellRoom, stays, staysSame,
+  summon, synchro, target, toDeckBottom, until, whenDestroyed, whileEquipped, wouldDestroy, yourEnd, yours,
 } from "../effects.ts";
 import type { Effect, Face, Id, Player, Program, Scope } from "../effects.ts";
 
@@ -229,4 +229,9 @@ export const drawn3 = {
       },
     },
   }],
+
+  "Aurkus, Lightsworn Druid": [
+    cannotTarget((s, id) => isMonster(s.g.face(id)) && named(s.g.face(id), "Lightsworn")),
+    yourEnd({ takes: ["deck"], *run(c) { yield* mill(c, 2); } }),
+  ],
 } satisfies Record<string, Program>;

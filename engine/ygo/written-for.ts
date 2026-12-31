@@ -235,4 +235,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Remote Rebirth": "bf4bdd36d21b2841",
   "Dark Diviner": "509afe90010f142c",
   "Lightning, Dragon Ruler of Drafts": "8a6a7ba1aece18e1",
+  "Aurkus, Lightsworn Druid": "72197f1027ad630c",
 };

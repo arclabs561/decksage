@@ -234,6 +234,8 @@ export type Event =
   | { type: "control"; id: Id; player: Player; place?: number }
   /** Activating at all. Only ever asked about, to see if something forbids it. */
   | { type: "activate"; id: Id; player: Player; card: boolean }
+  /** Being chosen as a target. Only ever asked about. */
+  | { type: "target"; id: Id; player: Player }
   | { type: "chain"; player: Player; item: Item }
   /** Negating an activation, or only what it does if `effect`. */
   | { type: "negate"; link: Id; effect?: boolean }
