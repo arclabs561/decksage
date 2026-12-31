@@ -228,4 +228,5 @@ export const writtenFor: Readonly<Record<string, string>> = {
   "Infinite Impermanence": "9a2bd3e8b1fa0aa7",
   "Code A Ancient Ruins": "912465141befd0e7",
   "Magical Explosion": "0e09526b944bf7e9",
+  "Parsec, the Interstellar Dragon": "8580248de573d7a2",
 };

@@ -337,8 +337,8 @@ export type Own =
    * by an effect once its own procedure has been used.
    */
   | { readonly kind: "only"; readonly by: "normal" | "effect" | "procedure" | "procedure first" }
-  /** Needs no tributes at such times. */
-  | { readonly kind: "no tributes"; readonly if: (s: Scope) => boolean }
+  /** Needs no tributes to be Normal Summoned at such times, nor to be set if its text says so. */
+  | { readonly kind: "no tributes"; readonly if: (s: Scope) => boolean; readonly sets?: boolean }
   /** Limits what it can be used to Synchro Summon, and with what. */
   | { readonly kind: "synchro limit"; ok(s: Scope, made: Id, set: readonly Id[]): boolean }
   /** Can be summoned from the extra deck, with any one of these sets of monsters. */

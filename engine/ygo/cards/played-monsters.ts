@@ -185,7 +185,7 @@ export const playedMonsters = {
     }),
   ],
   "Blackwing - Sirocco the Dawn": [
-    { kind: "no tributes", if: (s) => !field(s, s.you).length && field(s, other(s.you)).length > 0 },
+    { kind: "no tributes", sets: true, if: (s) => !field(s, s.you).length && field(s, other(s.you)).length > 0 },
     {
       kind: "use",
       effect: {

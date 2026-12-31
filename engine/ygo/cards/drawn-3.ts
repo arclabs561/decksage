@@ -1,8 +1,8 @@
 // The third ten cards drawn at random, in the order they were drawn.
 
 import {
-  burn, canSummon, grave, inGrave, isMonster, isSpell, named, once, other, placeCounter, removeCounters, stays,
-  summon, target, whenDestroyed, yours,
+  burn, canSummon, faceUp, field, grave, inGrave, isMonster, isSpell, named, once, other, placeCounter,
+  removeCounters, stays, summon, target, whenDestroyed, yours,
 } from "../effects.ts";
 import type { Face, Id, Program, Scope } from "../effects.ts";
 
@@ -31,4 +31,9 @@ export const drawn3 = {
     if: (s) => !s.g.zone("hand", s.you).length && spells(s).length > 0,
     *run(c) { yield* burn(c, other(c.you), 200 * spells(c).length); },
   }),
+
+  "Parsec, the Interstellar Dragon": [{
+    kind: "no tributes",
+    if: (s) => field(s, s.you).some((id) => faceUp(s, id) && s.g.face(id).level === 8 && !s.g.face(id).kinds.includes("Xyz")),
+  }],
 } satisfies Record<string, Program>;

@@ -523,12 +523,18 @@ function available(g: Game, me: Player): Action[] {
   for (const id of g.zone("hand", me)) {
     const face = g.face(id);
     if (isMonster(face) && face.level !== null && !spent.includes("summon")) {
-      const free = face.abilities.some((a) => a.kind === "no tributes" && a.if({ g, self: id, you: me }));
-      const need = free ? 0 : tributes(face.level);
-      if (need ? given.reduce((n, m) => n + worth(g, m), 0) < need : !places(g, me, "monster").length) continue;
-      for (const how of ["normal", "set"] as const) {
-        if (!g.allows({ type: "attempt", id, how, player: me })) continue;
-        add(how === "set" ? "set" : "summon", id, () => fromHand(g, me, id, how, need));
+      const usual = tributes(face.level);
+      const can = (need: number) =>
+        need ? given.reduce((n, m) => n + worth(g, m), 0) >= need : places(g, me, "monster").length > 0;
+      const offer = (kind: string, how: "normal" | "set", need: number) => {
+        if (can(need) && g.allows({ type: "attempt", id, how, player: me })) add(kind, id, () => fromHand(g, me, id, how, need));
+      };
+      for (const [kind, how] of [["summon", "normal"], ["set", "set"]] as const) {
+        const free = face.abilities.some((a) =>
+          a.kind === "no tributes" && (how === "normal" || a.sets) && a.if({ g, self: id, you: me }));
+        offer(kind, how, free ? 0 : usual);
+        // Its player may use tributes even so.
+        if (free && usual) offer(`tribute ${kind}`, how, usual);
       }
     } else if ((isSpell(face) || isTrap(face)) && places(g, me, "spell", id).length &&
       g.allows({ type: "move", id, to: "spell", as: me, state: { down: true } })) {

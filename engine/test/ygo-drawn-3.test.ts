@@ -58,3 +58,23 @@ test("Magical Explosion burns 200 for each spell in its player's graveyard, and 
   refuses(() => play({}, { spell: [set(BOOM)], grave: spells, hand: ["Small"] }, `1 ${use(BOOM)}`));
   refuses(() => play({ grave: spells }, { spell: [set(BOOM)] }, `1 ${use(BOOM)}`));
 });
+
+const PARSEC = "Parsec, the Interstellar Dragon";
+test("Parsec needs no tributes while its player has a face-up Level 8 monster", () => {
+  has(play({ hand: [PARSEC], monster: ["Star Eight"] }, {}, `summon:${PARSEC}`), "monster", 0, PARSEC, "Star Eight");
+  refuses(() => play({ hand: [PARSEC], monster: [set("Star Eight")] }, {}, `summon:${PARSEC}`));
+  refuses(() => play({ hand: [PARSEC], monster: ["Small"] }, { monster: ["Star Eight"] }, `summon:${PARSEC}`));
+});
+
+test("coming without tributes is for a set only if the text says so, and tributes can still be used", () => {
+  const SIROCCO = "Blackwing - Sirocco the Dawn";
+  has(play({ hand: [SIROCCO] }, { monster: ["Small"] }, `set:${SIROCCO}`), "monster", 0, SIROCCO);
+  refuses(() => play({ hand: [SIROCCO] }, {}, `set:${SIROCCO}`));
+  refuses(() => play({ hand: [PARSEC], monster: ["Star Eight"] }, {}, `set:${PARSEC}`));
+  has(play({ hand: [PARSEC], monster: ["Star Eight", "Small"] }, {}, `set:${PARSEC}`), "monster", 0, PARSEC);
+  has(play({ hand: [PARSEC], monster: ["Star Eight", "Small"] }, {}, `tribute summon:${PARSEC}`), "monster", 0, PARSEC);
+  // With no place free, only tributes make room.
+  const full = { hand: [PARSEC], monster: ["Star Eight", "Small", "Small", "Small", "Small"] };
+  refuses(() => play(full, {}, `summon:${PARSEC}`));
+  has(play(full, {}, `tribute summon:${PARSEC}`), "monster", 0, PARSEC, "Small", "Small", "Small");
+});
