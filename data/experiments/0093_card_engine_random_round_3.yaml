@@ -1,0 +1,40 @@
+id: "0093"
+date: "2026-12-31"
+title: "Do random Yu-Gi-Oh! cards still change the rulebook code? Third draw of ten"
+game: yugioh
+status: "running"
+
+hypothesis: >
+  After about 200 more cards, a random card needs a rulebook change less often
+  than the 16 of 20 in the two draws of 26 and 27 December (ADR-0005), because
+  most of the shared rules are there by now.
+
+method:
+  type: measurement
+  script: data-local/ygo/draw3.py
+  args: "none; the seed is 20261231"
+  design: >
+    Ten cards are drawn at once, without redraws, from every released card that
+    has an effect text and no program here. Each is played by its exact text,
+    one commit per card. A card changed the rulebook if its commit, or a later
+    fix to it found by this round's checks, touches engine/ygo/ outside cards/,
+    effects.ts, library.ts and written-for.ts. That is how the earlier draws come
+    to 8 of 10 each. A card left out because the rules cannot play it counts as
+    a change. Changes to engine/core are counted apart.
+  decision_rule: >
+    Written before drawing: say that changes have become rarer only if five or
+    fewer of the ten need one. If 8 in 10 were still true, that would happen in
+    about 3 draws of 100. Six or more leaves it open or says no.
+  limits: >
+    The person who writes the cards knows what is counted. The words in
+    effects.ts can grow without counting, so their lines are reported too.
+
+data:
+  training:
+    source: "none: nothing is trained"
+    count: 0
+
+results:
+  status: pending
+
+conclusion: "pending"

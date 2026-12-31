@@ -98,6 +98,7 @@ Chronological log of all ML/DS experiments. Each row links to a detailed YAML fi
 | 0090 | 2026-12-31 | Computer players on the card engine: random, rules, look-ahead (Yu-Gi-Oh!) | yugioh | no training; engine games between three small decks | paired win rate | yugioh: rules vs random 0.96, look-ahead vs rules 0.71; force of will look-ahead vs rules 0.49 | [0090](0090_card_engine_players.yaml) |
 | 0091 | 2026-12-31 | Computer player: try every card when fetching one (Yu-Gi-Oh!) | yugioh | no training; 400 engine games between three small decks | share of playouts won, all cards tried minus four | +0.02 per changed pick (0.004 to 0.037) | [0091](0091_card_engine_fetch_width.yaml) |
 | 0092 | 2026-12-31 | Computer player: remember the hidden cards the opponent has shown (Yu-Gi-Oh!) | yugioh | no training; 800 engine games between three small decks | share of playouts won, remembering minus forgetting | +0.008 per game with a changed pick (-0.004 to 0.019), not shown to help | [0092](0092_card_engine_memory.yaml) |
+| 0093 | 2026-12-31 | Do random Yu-Gi-Oh! cards still change the rulebook code? Third draw of ten | yugioh | 0 | -- | -- | [0093](0093_card_engine_random_round_3.yaml) |
 
 ## Key Insights (cross-cutting)
 
