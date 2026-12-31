@@ -17,7 +17,7 @@ method:
   retrievers: [e5_full_catalog, production_graph_embedding]
   positives: "refined pairs with median_score >= 0.5, per game"
   metrics: "per-query recall@10/@50; paired bootstrap 1000 seed 13"
-  commit: "244f511"
+  commit: "dcff4f1"
   threshold: >
     Per game, text is the better pool if recall@50 is at least 0.10 higher with
     a CI above zero. A game where the graph wins is a finding, not an error:

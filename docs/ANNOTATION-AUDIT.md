@@ -42,8 +42,8 @@ Live path: **no**. Both generators live only under
 `scripts/annotation/archive/`, moved there by commit `abf4efb`
 (2026-03-18, "cleanup: archive 101 old scripts to archive/ dirs"). That
 directory is gitignored; the pre-archive copies survive in history at their
-old paths (`git show 06a94ef:scripts/annotation/generate_stratified_pairs.py`,
-`git show 38a4277:scripts/annotation/generate_game_stratified_pairs.py`).
+old paths (`git show 81d90f8:scripts/annotation/generate_stratified_pairs.py`,
+`git show b11fc74:scripts/annotation/generate_game_stratified_pairs.py`).
 
 Note: `generate_game_stratified_pairs.py` still documents its own usage as
 `uv run scripts/annotation/generate_game_stratified_pairs.py`, a path that no

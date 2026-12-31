@@ -24,7 +24,7 @@ method:
   validation: GroupKFold(5) by query; test-set queries removed from training
   evaluation: nDCG@10 on the judged candidates inside the v7 top-50
   baseline: tag:jaccard on the same pools
-  commit: "55092db"
+  commit: "018b4d7"
   threshold: >
     Support if the paired 95% CI for model-minus-tag is above zero. If it
     includes zero, record no_difference and inspect feature importances; if it

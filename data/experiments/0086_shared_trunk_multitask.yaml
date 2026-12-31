@@ -22,7 +22,7 @@ method:
     separate: "three MLPRegressor(hidden=(64,32)), one per target"
   validation: "GroupKFold(5) by query; identical rows for both"
   metrics: "per-target MAE and Spearman on out-of-fold predictions"
-  commit: "244f511"
+  commit: "dcff4f1"
   threshold: >
     Shared is viable if mean MAE is within +0.01 of separate and no target
     degrades by more than 0.02. A shared win on any target strengthens the

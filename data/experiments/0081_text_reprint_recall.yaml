@@ -20,7 +20,7 @@ method:
     - magic_v7_spectral_mu35 (top-50 most_similar)
   query_set: "test-set queries whose exact reprint group is in the catalog"
   metrics: "recall@10 and recall@50 over the same queries for both retrievers"
-  commit: "4bbc09f"
+  commit: "d0702ce"
   threshold: >
     Text retrieval is a meaningfully better candidate generator if recall@50 is
     at least 0.70 and recall@10 at least 0.45. If it is within 0.05 of the

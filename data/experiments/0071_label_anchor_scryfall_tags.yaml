@@ -15,7 +15,7 @@ method:
   type: label_validity_anchor
   script: scripts/evaluation/label_anchor_tags.py
   args: "script defaults; joins oracle-cards.json names to oracle_id, then oracle-tags taggings"
-  commit: "991501a"
+  commit: "bab3b3c"
   note: "Script moved from scratch to scripts/evaluation at this commit; the result was produced from the same logic before the move."
   test: "within-query Spearman between functional_score and tag Jaccard; IDF-weighted variant"
 

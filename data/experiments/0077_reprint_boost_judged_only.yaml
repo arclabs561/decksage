@@ -24,7 +24,7 @@ method:
   depth: 50
   metrics: "nDCG@10 and recall@10 on judged pools, paired bootstrap 1000 resamples, seed 13"
   task: substitute
-  commit: "d75a172"
+  commit: "677d836"
   threshold: >
     Neutral-or-better if the nDCG@10 delta CI includes zero and recall is not
     lower; harmful if the nDCG CI is below zero; beneficial if the nDCG CI is

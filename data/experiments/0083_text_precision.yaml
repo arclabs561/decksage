@@ -19,7 +19,7 @@ method:
   metrics: >
     share of candidates with median functional_score >= 0.5 (precision@10),
     share >= 0.7, and the same for graph top-10 on existing labels
-  commit: "751444e"
+  commit: "56c2ee5"
   threshold: >
     Text is usable without a re-ranker if precision@10 is at least the graph's.
     If it is below by more than 0.10, the re-ranker is required before display.

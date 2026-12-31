@@ -23,7 +23,7 @@ method:
   depth: 50
   metrics: "nDCG@10 and recall@10, paired bootstrap 1000 resamples, seed 13"
   task: substitute
-  commit: "991501a"
+  commit: "bab3b3c"
   threshold: >
     Support only if the paired 95% CI for the nDCG@10 delta is above zero on the
     reprint-covered queries; otherwise record a negative.

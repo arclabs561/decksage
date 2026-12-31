@@ -30,7 +30,7 @@ method:
   depth: 50
   metrics: "nDCG@10 and recall@10 over judged candidates only, paired bootstrap 1000 resamples, seed 13"
   task: substitute
-  commit: "a402827"
+  commit: "36f8ed3"
   threshold: >
     Coverage artifact is sufficient if the tag judged-only 95% CI includes zero
     or the mean delta is above -0.05 (less than a third of the original -0.18).

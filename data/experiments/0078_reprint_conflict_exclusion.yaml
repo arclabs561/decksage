@@ -27,7 +27,7 @@ method:
   depth: 50
   metrics: "nDCG@10 and recall@10 on judged pools, paired bootstrap 1000 resamples, seed 13"
   task: substitute
-  commit: "abb3d52"
+  commit: "08ad255"
   threshold: >
     Label explanation if the excluded-run nDCG CI includes zero. Genuine
     ordering harm if the CI stays below zero. The 14 pairs are fixed by the

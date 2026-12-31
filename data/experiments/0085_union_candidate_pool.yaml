@@ -19,7 +19,7 @@ method:
   union_rank: "reciprocal-rank fusion, k0=60, over the three lists"
   positives: "refined magic pairs with median_score >= 0.5"
   metrics: "per-query recall@10/@50 on the 278 positives; paired bootstrap"
-  commit: "244f511"
+  commit: "dcff4f1"
   threshold: >
     Union is worth the complexity if recall@50 rises by at least 0.05 over text
     AND RRF@10 is not below text@10 (CI includes zero or better). If union only
