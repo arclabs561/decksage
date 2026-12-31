@@ -78,3 +78,35 @@ test("coming without tributes is for a set only if the text says so, and tribute
   refuses(() => play(full, {}, `summon:${PARSEC}`));
   has(play(full, {}, `tribute summon:${PARSEC}`), "monster", 0, PARSEC, "Small", "Small", "Small");
 });
+
+const TEAM = "Backup Team";
+test("Backup Team draws one for each card of the other player's, and puts as many of its player's choice under the deck", () => {
+  const t = play({ monster: ["Small"], spell: ["Peace"] }, { spell: [set(TEAM)], hand: ["Huge", "Broom"], deck: ["Dud", "Dud", "Dud"] },
+    `1 ${use(TEAM)}`, "1 card:Broom", "1 card:Huge");
+  has(t, "hand", 1, "Dud", "Dud");
+  // The first one picked is the higher of the two.
+  assert.deepEqual(t.g.zone("deck", 1).map((id) => t.g.known(id).card), ["Huge", "Broom", "Dud"]);
+});
+
+test("Backup Team cannot draw for nothing, or more than the deck has", () => {
+  refuses(() => play({}, { spell: [set(TEAM)] }, `1 ${use(TEAM)}`));
+  refuses(() => play({ monster: ["Small", "Small"] }, { spell: [set(TEAM)], deck: ["Dud"] }, `1 ${use(TEAM)}`));
+});
+
+test("Backup Team sets itself in an End Phase if the other side has more cards", () => {
+  has(play({ monster: ["Small"] }, { grave: [TEAM] }, "0 end", `1 ${use(TEAM)}`), "spell", 1, TEAM);
+  refuses(() => play({ monster: ["Small"] }, { grave: [TEAM], monster: ["Small"] }, "0 end", `1 ${use(TEAM)}`));
+  refuses(() => play({ monster: ["Small"] }, { grave: [TEAM] }, `1 ${use(TEAM)}`, "0 end"));
+});
+
+test("one that set itself is banished when it leaves, used or not", () => {
+  const used = long(2, { monster: ["Small"] }, { grave: [TEAM] }, "0 end", `1 ${use(TEAM)}`, "1 end", `1 ${use(TEAM)}`);
+  has(used, "banished", 1, TEAM);
+  const lost = long(3, { monster: ["Small"], hand: [BROOM] }, { grave: [TEAM] }, "0 end", `1 ${use(TEAM)}`, "1 end", `0 ${use(BROOM)}`);
+  has(lost, "banished", 1, TEAM);
+});
+
+test("only one effect of Backup Team can be used in a turn, whichever it is", () => {
+  refuses(() => play({ monster: ["Small"] }, { spell: [set(TEAM)] }, `1 ${use(TEAM)}`, "0 end", `1 ${use(TEAM)}`));
+  refuses(() => play({ monster: ["Small"] }, { spell: [set(TEAM), set(TEAM)] }, `1 ${use(TEAM)}`, `1 ${use(TEAM)}`));
+});

@@ -639,6 +639,15 @@ export function* toDeckTop(s: Scope, ids: readonly Id[]): Play {
   yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "deck", at: "top" }) as const));
 }
 
+/** Has you put so many of these under your deck, in the order you pick them, so the first ends up highest. */
+export function* toDeckBottom(s: Scope, ids: readonly Id[], count: number): Play {
+  const picked: Id[] = [];
+  while (picked.length < Math.min(count, ids.length)) {
+    picked.push(...(yield* choose(s, "put under the deck", ids.filter((id) => !picked.includes(id)))));
+  }
+  yield* s.g.do(...picked.map((id) => ({ type: "move", id, to: "deck", at: "bottom" }) as const));
+}
+
 /** Returns cards to the extra deck, and says whether any went. */
 export function* toExtra(s: Scope, ids: readonly Id[]): Play<boolean> {
   return (yield* s.g.do(...ids.map((id) => ({ type: "move", id, to: "extra" }) as const))).length > 0;
@@ -924,6 +933,12 @@ export function* setFromDeck(s: Scope, test: (face: Face) => boolean): Play {
     yield* shuffleDeck(s);
   }
 }
+
+/** Whether you could set this card from where it is. */
+export const canSetThis = (s: Scope): boolean => places(s.g, s.you, "spell", s.self).length > 0 &&
+  s.g.allows({ type: "move", id: s.self, to: "spell", as: s.you, state: { down: true } });
+/** Sets this card from where it is, and returns what it is there. */
+export const setThis = (s: Scope): Play<Id | undefined> => toSpells(s.g, s.you, s.self, { down: true });
 
 /** Lets this player set a spell or trap from the hand. */
 export function* setFromHand(s: Scope): Play {
