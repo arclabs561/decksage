@@ -2,12 +2,12 @@
 
 import { run } from "./player.ts";
 import { DECKS } from "./ygo-decks.ts";
-import { players } from "./ygo-players.ts";
+import { load } from "./ygo-arena.ts";
 import { deal, loadLibrary } from "./ygo.ts";
 
 const games = Number(process.argv[2] ?? 100);
 const library = loadLibrary();
-const player = players(library)(process.argv[3] ?? "random");
+const player = load(library).player(process.argv[3] ?? "random");
 const names = Object.keys(DECKS);
 const sizes: number[] = [];
 const kinds = new Map<string, { n: number; options: number }>();

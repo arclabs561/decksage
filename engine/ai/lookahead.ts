@@ -4,7 +4,7 @@
 // knows a game.
 
 import type { Decision } from "../core/core.ts";
-import { roller } from "./player.ts";
+import { random, roller } from "./player.ts";
 import type { Maker, Player2, Sim, View, Winner } from "./player.ts";
 
 export interface Judged {
@@ -24,6 +24,22 @@ export interface Effort {
   readonly turns: number;
   /** How much better than the quick player's choice another has to look. */
   readonly margin: number;
+}
+
+export const EFFORT: Effort = { worlds: 4, width: 4, turns: 1, margin: 0.03 };
+
+/**
+ * A player by name: `random`, `rules` or `lookahead`, which can be given its
+ * effort as in `lookahead:8,6,1,0.05` for worlds, width, turns and margin.
+ */
+export function named<R extends Winner>(name: string, rules: Maker<R>, judged: Judged): Maker<R> {
+  if (name === "random") return random<R>();
+  if (name === "rules") return rules;
+  const [kind, numbers] = name.split(":");
+  if (kind !== "lookahead") throw new Error(`no player called ${name}: random, rules or lookahead`);
+  if (!numbers) return lookahead(rules, judged, EFFORT);
+  const [worlds, width, turns, margin] = numbers.split(",").map(Number) as [number, number, number, number];
+  return lookahead(rules, judged, { worlds, width, turns, margin });
 }
 
 export function lookahead<R extends Winner>(quick: Maker<R>, judged: Judged, effort: Effort): Maker<R> {
