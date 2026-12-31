@@ -11,6 +11,7 @@ import os
 import sys
 
 import duel
+import spells
 from emulator import Emulator
 
 
@@ -75,7 +76,7 @@ def end_turn_holding(e, count):
 
 
 def report(name, holds, saw):
-    print(f"{'confirmed' if holds else 'CONTRADICTED'}  {name}: {saw}")
+    print(f"{'confirmed' if holds else 'CONTRADICTED'}  {name}: {saw}", flush=True)
     return holds
 
 
@@ -137,6 +138,7 @@ def main():
                 f"turn count {turn}, {held} held" + (", see the screenshot" if stays else ""),
             )
         )
+    results += spells.checks(e, start, duel.cards(sys.argv[1]), report)
     sys.exit(0 if all(results) else 1)
 
 
