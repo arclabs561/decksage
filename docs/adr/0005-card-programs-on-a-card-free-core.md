@@ -246,6 +246,20 @@ ygopro allows it, and Konami's Damage Step page does not say. Extra Links are re
   finishes the Summon and we drop it, though the material is gone. No ruling was found.
 - Still missing: "missing the timing", Super Polymerization, and declaring a kind of card.
 
+### Third draw of ten random cards (2026-12-31)
+
+- Ten more Yu-Gi-Oh! cards at random, after about 200 chosen ones, with the counting rule
+  written first (experiment 0093). Four changed the rulebook, against 16 of 20 before, by 14
+  lines at most, against 151. `engine/core` did not change.
+- So the rulebook is settling, as the design hoped, though ten cards are few. The work has
+  moved to the shared words in `effects.ts`: six of the ten added to them, 78 lines in all.
+- The four rules: counters that any card can use, needing no tributes for a summon but not
+  for a set, who summoned a monster that goes to the other side, and not being a target.
+- 979 cards can now be played, 234 with a program. 1068 of 1073 situations end the same as in
+  ygopro-core. The two new differences are choices: we do not let a card be activated to draw
+  nothing, and a Union Monster destroyed together with its monster does not save it, as
+  rulings for the English game say. In Japan it does.
+
 ## Consequences
 
 This adds TypeScript to a Python and Go repository. It does not replace the

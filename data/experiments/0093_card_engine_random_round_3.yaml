@@ -2,7 +2,7 @@ id: "0093"
 date: "2026-12-31"
 title: "Do random Yu-Gi-Oh! cards still change the rulebook code? Third draw of ten"
 game: yugioh
-status: "running"
+status: "complete"
 
 hypothesis: >
   After about 200 more cards, a random card needs a rulebook change less often
@@ -35,6 +35,32 @@ data:
     count: 0
 
 results:
-  status: pending
+  drawn: 10
+  pool: 13175
+  cards_that_changed_the_rulebook: 4
+  cards_that_changed_the_core: 0
+  cards_left_out: 0
+  earlier_draws: {drawn: 20, changed_the_rulebook: 16, changed_the_core: 0}
+  most_rulebook_lines_added_by_one_card: 14
+  most_rulebook_lines_added_by_one_card_earlier: 151
+  cards_that_added_to_the_shared_words: 6
+  shared_word_lines_added: 78
+  situations_like_ygopro: "79 of 81 new ones, 1068 of 1073 in all"
 
-conclusion: "pending"
+conclusion: >
+  Held. Four of ten needed a rulebook change (shared counters, no tributes for a
+  summon but not a set, who summoned a monster to the other side, and not being a
+  target), against 16 of 20 before, and the rule set beforehand asked for five or
+  fewer. Ten cards are few: a one-sided Fisher test gives 0.04. What a card still
+  needs has moved to the shared words, which six of the ten added to. The rule was
+  written before the draw but committed just after it, because the first commit
+  failed a format check.
+
+summary:
+  data: "10 cards drawn at random from 13,175 that had no program"
+  metric: "cards that changed the rulebook code"
+  result: "4 of 10, against 16 of 20 in the first two draws"
+
+artifacts:
+  - engine/ygo/cards/drawn-3.ts
+  - engine/test/ygo-drawn-3.test.ts
